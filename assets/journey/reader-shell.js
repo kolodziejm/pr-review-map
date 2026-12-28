@@ -32,7 +32,7 @@ const readerDone=f=>readerItem(f).status!=='open'
 function readerHeader(route){
  const resume=state.readerCursor.story??data.v2.reader.chapters[0]?.story??0
  const nav=[['overview','Overview','overview'],['read','Understand','read/'+resume],
-   ['review','Findings',state.readerCursor.finding===undefined?'review':'review/'+state.readerCursor.finding],['decision','My review','decision']]
+   ['review','Findings',!findings[state.readerCursor.finding]||!readerActive(findings[state.readerCursor.finding])?'review':'review/'+state.readerCursor.finding],['decision','My review','decision']]
  const count=readerReviewCount()
  return '<header class="rm-bar"><div class="rm-brand">'+icon('logo')+'<b>Review map</b><span>'+e(data.repository||'Pull request review')+'</span></div>'+
  '<nav class="rm-nav" aria-label="Review stages">'+nav.map(([key,label,target])=>'<a '+(route===key?'aria-current="page"':'')+' href="#'+readerRoute(target)+'" aria-label="'+e(key==='decision'?label+', '+count+' comments added':label)+'">'+readerIcon(key)+e(label)+
@@ -43,7 +43,7 @@ const readerPROrder=()=>[...new Set([...readerGroups.map(g=>g.id),...prs.map(p=>
 function readerPage(route){
  const [_,section,arg]=route.split('/'), i=Number(arg)
  const validStory=section==='story'&&stories[i]&&data.v2.reader.chapters.some(c=>c.story===i)
- const validReview=section==='review'&&findings[i]
+ const validReview=section==='review'&&findings[i]&&readerActive(findings[i])
  const page=validStory?'read':section==='review'?'review':section==='decision'?'decision':'overview'
  if(validStory){state.readerCursor.story=i;save()}
  if(validReview){state.readerCursor.finding=i;save()}

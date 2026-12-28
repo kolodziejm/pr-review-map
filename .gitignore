@@ -20,3 +20,4 @@ narrative.html
 *.sqlite3*
 server.json
 startup.lock
+verification-tasks.json

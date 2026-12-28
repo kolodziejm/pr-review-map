@@ -27,7 +27,7 @@ a report to the local library, use its raw source directory or explicit inputs.
 
 ```sh
 pr-review-map open /path/to/review-inputs
-pr-review-map open /path/to/review-inputs --no-open
+pr-review-map open /path/to/review-inputs --require-verification --no-open
 pr-review-map open --graph /path/to/graphs.json --diffs /path/to/diffs.json \
   --narrative /path/to/narrative.html --scenarios /path/to/scenarios.json \
   --title "Checkout review" --mode review --no-open
@@ -48,6 +48,21 @@ for agents. The library stores source data under
 For authoring, optional inputs and the legacy standalone commands, follow the
 [authoring guide](GUIDE.md). Import raw inputs rather than an old HTML report.
 The app has no remote synchronization.
+
+## Verify findings before review
+
+The companion skill asks agents to try to disprove each candidate before
+building the map. The app checks that every listed candidate has an outcome
+and evidence on the reviewed revision. Confirmed issues, existing behavior,
+product decisions and unresolved risks stay visible. Disproved and duplicate
+claims stay in a collapsed history. A review can have zero active findings.
+
+To revisit a saved guided review, give the agent the review ID from
+`pr-review-map list --json` and ask it to recheck the findings. The
+[`recheck` workflow](references/verification-first.md) prepares a private
+worklist and the original source inputs. Agents run the checks and import
+the updated directory with `--require-verification`. The app never runs
+project code on its own. Earlier reports and local drafts remain accessible.
 
 ## Read a report
 

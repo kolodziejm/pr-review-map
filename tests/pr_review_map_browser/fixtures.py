@@ -1620,6 +1620,55 @@ def guided(d: Path) -> dict:
                      name + "-reader", d / (name + "-reader.html"),
                      extra=("--mode", mode, "--scenarios", reader_model))
             if name == "single-v2":
+                # Synthetic verification ledger: only active outcomes are review
+                # findings. Historical entries have no corresponding draft item.
+                ledger_data = json.loads(json.dumps(reader_data))
+                original = ledger_data["review"][0]
+                outcomes = ["confirmed", "pre-existing", "decision", "inconclusive", "blocked"]
+                ids = [original["id"], "prior-boundary", "product-choice", "unclear-boundary", "blocked-boundary"]
+                ledger_data["review"] = []
+                for i, (outcome, finding_id) in enumerate(zip(outcomes, ids)):
+                    finding = json.loads(json.dumps(original))
+                    finding.update(id=finding_id, title="Synthetic " + outcome + " finding",
+                                   kind="Decision" if outcome == "decision" else "Risk",
+                                   level="" if outcome == "decision" else "Medium",
+                                   type="Product" if outcome == "decision" else "Technical")
+                    finding["reviewGuide"]["context"]["shortTitle"] = "Synthetic " + outcome
+                    if outcome not in ("inconclusive", "blocked"):
+                        finding.pop("verificationPlan", None)
+                    ledger_data["review"].append(finding)
+                v2 = ledger_data["journey"]["v2"]
+                for check in v2["checks"]:
+                    check.pop("findingId", None)
+                pr = graph_prs[0]
+                history = []
+                for finding_id, outcome in zip(ids + ["ruled-boundary", "duplicate-boundary"],
+                                               outcomes + ["ruled-out", "duplicate"]):
+                    record = {"id": finding_id, "pr": pr["key"], "title": "Synthetic " + outcome + " finding",
+                              "outcome": outcome, "method": "Synthetic boundary check",
+                              "evidence": "Recorded evidence for " + outcome, "head": pr["tip"]}
+                    if outcome == "pre-existing":
+                        record.update(base=pr["base"], comparison="The same boundary exists at the base revision.")
+                    if outcome in ("inconclusive", "blocked"):
+                        record["next"] = "Run the disposable boundary check."
+                    if outcome == "duplicate":
+                        record["duplicateOf"] = ids[0]
+                    history.append(record)
+                v2["verificationHistory"] = history
+                ledger_model = d / "ledger-reader.json"
+                ledger_model.write_text(json.dumps(ledger_data), encoding="utf-8")
+                assemble(graph_path, folder / "diffs.json", folder / "narrative.html",
+                         "Verification ledger", d / "ledger-reader.html",
+                         extra=("--mode", mode, "--scenarios", ledger_model))
+                empty = json.loads(json.dumps(ledger_data))
+                empty["review"] = []
+                empty["journey"]["v2"]["reader"]["chapters"][0].pop("findingId", None)
+                empty["journey"]["v2"]["verificationHistory"] = [dict(history[-2])]
+                empty_model = d / "ledger-empty-reader.json"
+                empty_model.write_text(json.dumps(empty), encoding="utf-8")
+                assemble(graph_path, folder / "diffs.json", folder / "narrative.html",
+                         "Verification ledger empty", d / "ledger-empty-reader.html",
+                         extra=("--mode", mode, "--scenarios", empty_model))
                 # The same report identity with only the authored guide changed
                 # must require another review of previously selected comments.
                 revised = json.loads(json.dumps(reader_data))
@@ -1640,6 +1689,25 @@ def guided(d: Path) -> dict:
                 assemble(graph_path, folder / "diffs.json", folder / "narrative.html",
                          "Legacy reader", d / "legacy-reader.html",
                          extra=("--mode", mode, "--scenarios", legacy_model))
+                # The same failed case modeled in a simulation must not imply
+                # that the running application was exercised.
+                simulated = json.loads(json.dumps(reader_data))
+                simulated["review"][0]["reviewGuide"]["context"]["evidence"] = "Simulation only"
+                simulated["journey"]["v2"]["checks"][2]["method"] = "Simulation"
+                simulated_model = d / "simulated-reader.json"
+                simulated_model.write_text(json.dumps(simulated), encoding="utf-8")
+                assemble(graph_path, folder / "diffs.json", folder / "narrative.html",
+                         "Simulated reader", d / "simulated-reader.html",
+                         extra=("--mode", mode, "--scenarios", simulated_model))
+                inspected = json.loads(json.dumps(reader_data))
+                inspected["journey"]["v2"]["checks"][2].pop("findingId")
+                inspected["review"][0]["kind"] = "Risk"
+                inspected["review"][0]["level"] = "Medium"
+                inspected_model = d / "inspected-reader.json"
+                inspected_model.write_text(json.dumps(inspected), encoding="utf-8")
+                assemble(graph_path, folder / "diffs.json", folder / "narrative.html",
+                         "Inspected reader", d / "inspected-reader.html",
+                         extra=("--mode", mode, "--scenarios", inspected_model))
             if name == "stack-v2":
                 # The same PRs as independent changes, each with its own local story.
                 independent = json.loads(json.dumps(reader_data))

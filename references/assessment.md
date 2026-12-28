@@ -1,8 +1,9 @@
 # Engineering review for v2.1
 
 Use the same workflow for one PR and a stack. Keep the existing journey.v2 model.
-The assembler can still open older maps. Every new map should add an assessment
-and give the highest-risk claims a real check when safe.
+The assembler can still open older maps. Every new map should add an assessment.
+After this independent pass, [verify every candidate](verification-first.md)
+before writing the review. Start with the highest-impact claims.
 
 ## Independent review
 

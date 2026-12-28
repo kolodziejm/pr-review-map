@@ -32,19 +32,25 @@
     const matches = data.prs.filter(p => p.name.match(/#(\d+)\b/)?.[1] === id);
     if (matches.length === 1) return matches[0];
   }
+  // A direct finding link takes precedence over the last saved screen.
+  function linkedFinding() {
+    const match = /^#reader\/review\/(0|[1-9]\d*)$/.exec(location.hash);
+    if (match && data.v2?.reader && data.findings?.[Number(match[1])]) return location.hash.slice(1);
+  }
   function switchReport() {
     const pr = linkedPR();
+    const finding = linkedFinding();
     // Earlier standalone readers used the outer hash. Story positions can
     // change on regeneration, so resume at the overview for these bookmarks.
     const oldReader = data.v2?.reader && /^#(?:read\/\d+|overview|decision|review(?:\/\d+)?)$/.test(location.hash);
-    const guided = !location.hash || location.hash === '#guided' || !!pr || !!oldReader;
+    const guided = !location.hash || location.hash === '#guided' || !!pr || !!finding || !!oldReader;
     if (guided && !classic.hidden) window.dispatchEvent(new Event('review-map:scenarios'));
     document.body.style.padding = guided ? '0' : padding;
     host.hidden = !guided;
     classic.hidden = guided;
     if (guided) {
-      if (pr && frame.contentDocument?.getElementById('content')) {
-        frame.contentWindow.location.hash = 'pr/' + pr.id;
+      if ((pr || finding) && frame.contentDocument?.getElementById('content')) {
+        frame.contentWindow.location.hash = finding || 'pr/' + pr.id;
       }
       frame.focus();
     }
@@ -68,7 +74,14 @@
     if (store && frame.contentWindow) {
       const w = frame.contentWindow, route = store.resumeRoute();
       if (route && !location.hash) w.location.hash = route;
-      w.addEventListener('hashchange', () => store.setRoute(w.location.hash.slice(1)));
+      w.addEventListener('hashchange', () => {
+        store.setRoute(w.location.hash.slice(1));
+        // After following a direct link, a reload should show the current finding.
+        if (linkedFinding() && location.hash !== w.location.hash) {
+          const hash = /^#reader\/review\/\d+$/.test(w.location.hash) ? w.location.hash : '';
+          history.replaceState(history.state, '', location.pathname + location.search + hash);
+        }
+      });
     }
     switchReport();
   }, {once:true});

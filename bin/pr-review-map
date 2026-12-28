@@ -18,6 +18,7 @@ LIBRARY = {
 }
 
 COMMANDS = {
+    "recheck": "Prepare a private agent workspace from an existing review ID",
     "gen-diffs": "Collect the changes for a branch or pull request",
     "pr-context": "Read pull request details for a peer review",
     "build-graph": "Build and check the dependency graph",

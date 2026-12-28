@@ -17,7 +17,8 @@ MAP="$(pr-review-map root)"
 ## Local library
 
 After authoring the raw inputs in a private working directory, import them with
-`pr-review-map open "$SCRATCH" --no-open`. This starts or reuses the local
+`pr-review-map open "$SCRATCH" --require-verification --no-open` for guided
+maps. This starts or reuses the local
 server at 127.0.0.1 and prints the report URL. Omit `--no-open` to launch a
 browser. `pr-review-map open` opens the library, and `pr-review-map open ID`
 resumes a report. Directory imports look for `graphs.json` or `graph.json`,
@@ -31,7 +32,8 @@ only as long as you choose to retain them. For example
 ```bash
 pr-review-map open --graph "$SCRATCH/graphs.json" --diffs "$SCRATCH/diffs.json" \
   --narrative "$SCRATCH/narrative.html" --scenarios "$SCRATCH/scenarios.json" \
-  --title "Checkout review" --mode review --context "A=$SCRATCH/context-A.json" --no-open
+  --title "Checkout review" --mode review --context "A=$SCRATCH/context-A.json" \
+  --require-verification --no-open
 pr-review-map list --json
 pr-review-map export ID --out "$SCRATCH/review.html"
 pr-review-map status
@@ -194,7 +196,20 @@ One `--pr KEY REPO RANGE` per PR. Each diff is assigned to its node through
 `path`/`files`, and `--max-lines` (default 2000) caps a huge file such as a lockfile.
 Fix every "mapped to no node" file in the overlay rather than dropping `--strict`.
 
-### 5. Write the narrative
+### 5. Verify candidates, then write the narrative
+
+Follow [Verify candidates before review](references/verification-first.md)
+for every guided review, including small changes. After the independent pass,
+save a private `verification-tasks.json` listing all candidate IDs and PR keys.
+Run safe, focused checks before presenting any findings. Delegate independent
+verification in parallel where supported. Try to disprove each claim on the
+pinned head. Compare with the base to establish whether a change introduced it.
+
+Write one outcome per candidate to `journey.v2.verificationHistory`.
+Exclude disproved and duplicate claims from the active review and narrative.
+Keep the evidence in history. Identify product decisions and pre-existing
+behavior explicitly. If a check is blocked or inconclusive, state the gap and
+provide a concrete verification plan. An empty review is valid.
 
 Write `$SCRATCH/scenarios.json` per `references/scenarios.md`. Author one intent per PR
 in review order with goal, source, role, review questions and a worked example.
@@ -206,7 +221,12 @@ with anchored complexity decisions, alternatives, trade-offs and independent fin
 Put passed and unverified checks under Verification. Give each check its method and
 plain-English expectation, and each unverified check a concrete next step. Link failures
 to findings with examples and recommendations without repeating explanations. Describe
-each risk's evidence method and limits. Use trusted probes when authorized. Never run untrusted code.
+each risk's evidence method and limits. In each finding guide, classify the full
+trigger as Normal use, Occasional use or Edge case. Keep this qualitative
+workflow judgment separate from severity and evidence. State what was actually
+inspected or run, what remains unverified, and the conditional impact.
+A helper simulation does not establish a saved UI result or a regression.
+Use trusted probes when authorized. Never run untrusted code.
 Separate illustrations from observations and label gaps unverified.
 Show meaningful responsibilities in **How it fits**. Add `journey.peer` for a colleague. Group stories by actual behavior. Link steps to changed lines and tests to subjects.
 Give each finding a review guide and concrete verification plan per `references/decision-guide.md`. On refresh keep IDs stable and recheck claims, examples and anchors.
@@ -227,7 +247,7 @@ Keep the raw inputs in the private working directory and import them into the
 local library. The app validates the inputs and renders the report on demand.
 
 ```bash
-pr-review-map open "$SCRATCH" --title "<page title>" --mode self --no-open
+pr-review-map open "$SCRATCH" --title "<page title>" --mode self --require-verification --no-open
 ```
 
 For a colleague's PR, use `--mode review` and add
@@ -236,8 +256,15 @@ user the printed URL. Omit `--no-open` if they want the browser launched.
 Keep the storage key stable when importing revisions. An identical bundle
 resumes the existing review. Changed inputs create a distinct snapshot.
 Drafts, notes and progress live in the local SQLite library.
+Return the totals by outcome and name any blockers. Fix missing coverage or
+stale evidence before importing. Omit the flag for legacy or classic inputs.
 
 ### 7. Refresh or export
+
+To verify a previous map, locate the ID with `pr-review-map list --json`.
+Use [the recheck workflow](references/verification-first.md#recheck-an-existing-guided-review)
+to prepare fresh inputs without including the user's drafts. Opening an ID
+only resumes that snapshot.
 
 When branches move, fetch first and rebuild the graph and diffs from the pinned
 new ranges. Recheck the scenarios, claims, evidence and anchors against the new

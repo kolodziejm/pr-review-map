@@ -214,6 +214,18 @@ module.exports = {
         '.ctx-finding .ctx-intro','.ctx-goal','.ctx-scan','.ctx-case','.ctx-impact','.ctx-settings'
       ].every(s=>!!$F.querySelector(s))&&$F.querySelector('.ctx-goal').textContent.includes('A customer wants a visible catalog boundary.')&&
         $F.querySelectorAll('.ctx-case li').length===2&&$F.querySelector('.ctx-case').textContent.includes('The request returns null.')`));
+      t.check(page + ' separates usage conditions, evidence and impact', await ev(`(() => {
+        const usage=$F.querySelector('.ctx-detail-labels [aria-label="How this can happen"]');
+        const evidence=$F.querySelector('.ctx-detail-labels [aria-label="What was checked"]');
+        return usage?.textContent.includes('The response is absent.')&&usage.textContent.includes('Edge case')&&
+          evidence?.textContent.includes('The boundary guard was read.')&&
+          !usage.contains(evidence)&&!$F.querySelector('.ctx-scan').contains($F.querySelector('.ctx-impact'))&&
+          $F.querySelector('.ctx-impact').textContent.includes('The client may hide the result.');
+      })()`));
+      t.check(page + ' labels linked failed checks with limited scope', await ev(`
+        $F.querySelector('.ctx-detail-labels .ctx-label-evidence').textContent.includes('Check failed · Scope limited')&&
+        !!$F.querySelector('.ctx-row-wrap .ctx-row-labels .ctx-label-usage')&&
+        !!$F.querySelector('.ctx-row-wrap .ctx-row-labels .ctx-label-evidence')`));
       t.check(page + ' uses short context titles in finding navigation', await ev(`[...$F.querySelectorAll('.reader-finding-rail a.reader-row')].some(a=>a.textContent.includes('Boundary check'))`));
       const choose = async mode => click('[data-reader-decision="'+mode+'"]');
       const input = async (selector, value) => ev(`(() => {
@@ -317,6 +329,57 @@ module.exports = {
       t.check(page + ' restores private note locally', await value('#reader-private-note')==='Private reviewer note');
       for(const legacy of ['review','findings','checks']) t.check(page + ' keeps '+legacy+' available', await go(legacy));
     }
+    await openPage(t.url(t.fixtures, 'guided', 'ledger-reader.html'));
+    const ledgerRoute = async hash => {await ev(`$F.location.hash=${JSON.stringify('#'+hash)}`);return hashIs('#'+hash)};
+    await ledgerRoute('reader/review/0');
+    t.check('ledger shows active outcome totals without excluded candidates', await ev(`
+      [...$F.querySelectorAll('.vr-total strong')].map(n=>n.textContent).join(',')==='1,1,1,1,1'&&
+      $F.querySelectorAll('.reader-finding-rail a.reader-row').length===5&&
+      !$F.querySelector('.vr-history').open&&$F.querySelectorAll('.vr-history-row').length===2`));
+    t.check('verification result, context and impact remain separate', await ev(`(() => {
+      const result=$F.querySelector('.vr-result'),scan=$F.querySelector('.ctx-scan'),impact=$F.querySelector('.ctx-impact');
+      return result?.textContent.includes('Confirmed issue')&&result.textContent.includes('Recorded evidence for confirmed')&&
+        !!result.querySelector('dt')&&!!scan&&!!impact&&!result.contains(scan)&&!result.contains(impact)&&!scan.contains(impact);
+    })()`));
+    await t.shot('verification-first-desktop');
+    for (const [i,outcome] of ['Confirmed issue','Pre-existing','Decision needed','Inconclusive','Blocked · Unable to verify'].entries()) {
+      await ledgerRoute('reader/review/'+i);
+      t.check('ledger '+outcome+' shows its result and correct verification action', await ev(`
+        $F.querySelector('.vr-result .vr-badge').textContent===${JSON.stringify(outcome)}&&
+        !!$F.querySelector('.reader-evidence [data-verification-copy]')===${i>=3}`));
+    }
+    await ledgerRoute('reader/review/1');
+    t.check('pre-existing result records pinned base comparison', await ev(`
+      $F.querySelector('.vr-result').textContent.includes('The same boundary exists at the base revision.')&&
+      [...$F.querySelectorAll('.vr-result dt')].some(n=>n.textContent==='Base revision')`));
+    await ev(`$F.querySelector('.vr-history summary').click();$F.querySelectorAll('.vr-history-row summary')[1].click()`);
+    t.check('excluded history is expandable and duplicates link to the canonical finding', await ev(`
+      $F.querySelector('.vr-history').open&&$F.querySelectorAll('.vr-history-row')[1].open&&
+      !!$F.querySelector('.vr-history-row a[href="#reader/review/0"]')&&
+      !$F.querySelector('.vr-history [data-reader-decision]')`));
+    await ev(`$F.querySelector('[data-reader-decision="question"]').click()`);
+    await ev(`(() => {const n=$F.querySelector('#reader-comment');n.value='Public ledger question';n.dispatchEvent(new ($F.defaultView.Event)('input',{bubbles:true}));return true})()`);
+    await ledgerRoute('reader/decision');
+    t.check('My review contains only selected active comments, never excluded history', await ev(`(() => {
+      const md=$F.defaultView.eval('readerMarkdown()');return md.includes('Public ledger question')&&
+        !md.includes('Synthetic ruled-out finding')&&!md.includes('Synthetic duplicate finding')&&!$F.querySelector('.vr-history');
+    })()`));
+    await B.viewport(390,844,true);
+    await ledgerRoute('reader/review/3');
+    t.check('verification-first fits dark mobile', await ev(`$F.documentElement.scrollWidth<=$F.defaultView.innerWidth&&
+      !!$F.querySelector('.vr-result [data-reader-decision]')===false&&!!$F.querySelector('.reader-evidence [data-verification-copy]')`));
+    await t.shot('verification-first-mobile-dark');
+    await B.viewport(1440,900,false);
+    await openPage(t.url(t.fixtures, 'guided', 'ledger-empty-reader.html'));
+    await ledgerRoute('reader/review');
+    t.check('zero active findings still exposes collapsed verification history', await ev(`
+      !!$F.querySelector('.reader-empty')&&!$F.querySelector('.reader-finding-rail')&&
+      $F.querySelectorAll('.vr-total strong').length===5&&[...$F.querySelectorAll('.vr-total strong')].every(n=>n.textContent==='0')&&
+      !!$F.querySelector('.vr-history:not([open]) .vr-history-row')`));
+    await ev(`$F.querySelector('.vr-history summary').click()`);
+    t.check('zero-active history is reachable', await ev(`$F.querySelector('.vr-history').open&&$F.querySelector('.vr-history').textContent.includes('Synthetic ruled-out finding')`));
+    await ledgerRoute('reader/decision');
+    t.check('zero active findings cannot be exported as a review comment', await ev(`$F.querySelector('[data-reader-copy]').disabled&&$F.defaultView.eval('readerMarkdown()')===''`));
     await openPage(t.url(t.fixtures, 'guided', 'legacy-reader.html'));
     await ev(`$F.location.hash='#reader/review/0'`);
     t.check('legacy reader supports findings without authored guides', await hashIs('#reader/review/0') && await ev(`!!$F.querySelector('.reader-work')&&$F.querySelector('.reader-evidence').textContent.includes('Confirm the expected client response.')`));
@@ -324,6 +387,51 @@ module.exports = {
     await ev(`$F.location.hash='#checks'`);
     await hashIs('#checks');
     t.check('legacy pending checks retain a verification prompt', await ev(`[...$F.querySelectorAll('.verification-evidence')].some(c=>c.textContent.includes('Boundary remains visible')&&!!c.querySelector('[data-verification-copy]'))`));
+    await openPage(t.url(t.fixtures, 'guided', 'simulated-reader.html'));
+    await ev(`$F.location.hash='#reader/review/0'`);
+    await hashIs('#reader/review/0');
+    t.check('failed simulation is clearly distinguished from app verification', await ev(`
+      $F.querySelector('.ctx-detail-labels .ctx-label-evidence').textContent.includes('Reproduced in simulation · App unverified')&&
+      $F.querySelector('.ctx-detail-labels [aria-label="What was checked"] p').textContent.includes('The boundary guard was read.')`));
+    const helpButton = '.ctx-detail-labels .ctx-label-evidence .ctx-label-button';
+    const coords = await ev(`(() => {
+      const b=$F.querySelector(${JSON.stringify(helpButton)});b.scrollIntoView({block:'center'});
+      const r=b.getBoundingClientRect(),f=$F.defaultView.frameElement.getBoundingClientRect();
+      return {x:f.left+r.left+r.width/2,y:f.top+r.top+r.height/2};
+    })()`);
+    await B.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:0,y:0});
+    await B.send('Input.dispatchMouseEvent',{type:'mouseMoved',...coords});
+    t.check('hover reveals an accessible evidence definition', await ev(`(() => {
+      const b=$F.querySelector(${JSON.stringify(helpButton)}),h=b.closest('.ctx-label-help');
+      const tip=$F.getElementById(b.getAttribute('aria-describedby'));
+      return h.dataset.visible==='true'&&tip?.getAttribute('role')==='tooltip'&&tip.textContent.includes('running app');
+    })()`));
+    await ev(`$F.querySelector('.ctx-detail-labels .ctx-label-usage .ctx-label-button').focus()`);
+    await B.key('Tab');
+    t.check('keyboard focus opens the evidence definition', await ev(`(() => {
+      const b=$F.querySelector(${JSON.stringify(helpButton)});
+      return $F.activeElement===b&&b.matches(':focus-visible')&&b.closest('.ctx-label-help').dataset.visible==='true';
+    })()`));
+    await B.key('Escape');
+    t.check('Escape dismisses help without moving keyboard focus', await ev(`(() => {
+      const b=$F.querySelector(${JSON.stringify(helpButton)});
+      return $F.activeElement===b&&!b.closest('.ctx-label-help').hasAttribute('data-visible')&&b.getAttribute('aria-expanded')==='false';
+    })()`));
+    await B.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+    const touch = await ev(`(() => {
+      const b=$F.querySelector('.ctx-detail-labels .ctx-label-usage .ctx-label-button');b.scrollIntoView({block:'center'});
+      const r=b.getBoundingClientRect(),f=$F.defaultView.frameElement.getBoundingClientRect();
+      return {x:f.left+r.left+r.width/2,y:f.top+r.top+r.height/2};
+    })()`);
+    await B.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[touch]});
+    await B.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    t.check('touch toggles the usage definition', await ev(`$F.querySelector('.ctx-detail-labels .ctx-label-usage .ctx-label-button').getAttribute('aria-expanded')==='true'`));
+    await B.send('Emulation.setTouchEmulationEnabled',{enabled:false});
+    await openPage(t.url(t.fixtures, 'guided', 'inspected-reader.html'));
+    await ev(`$F.location.hash='#reader/review/0'`);
+    await hashIs('#reader/review/0');
+    t.check('code inspection alone is presented as a potential issue', await ev(`
+      $F.querySelector('.ctx-detail-labels .ctx-label-evidence').textContent.includes('Potential issue · Code inspection only')`));
     await openPage(t.url(t.fixtures, 'guided', 'peer-v2-reader.html'));
     await ev(`$F.location.hash='#reader/review/0'`);
     await hashIs('#reader/review/0');

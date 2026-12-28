@@ -50,7 +50,7 @@ function readerItem(f){
 }
 function readerIncluded(f){
  const item=readerItem(f)
- return item.status==='added'&&typeof item.added?.body==='string'&&!!item.added.body.trim()
+ return readerActive(f)&&item.status==='added'&&typeof item.added?.body==='string'&&!!item.added.body.trim()
 }
 function readerText(f,mode){
  const item=readerItem(f),g=readerGuide(f)
@@ -66,9 +66,44 @@ function readerChoose(f,mode){
  item.status=body.trim()?'added':'open'
  item.added=body.trim()?{mode,body:body.trim()}:null
 }
+// The verification ledger is authoritative when supplied. Excluded candidates
+// remain available in history, but can never enter the review draft.
+function readerLedger(){return Array.isArray(data.v2?.verificationHistory)?data.v2.verificationHistory:null}
+function readerRecord(f){return readerLedger()?.find(r=>r.id===f.id)}
+function readerActive(f){return !['ruled-out','duplicate'].includes(readerRecord(f)?.outcome)}
+const readerOutcomeNames={confirmed:'Confirmed issue','pre-existing':'Pre-existing',decision:'Decision needed',
+ inconclusive:'Inconclusive',blocked:'Blocked · Unable to verify','ruled-out':'Ruled out',duplicate:'Duplicate'}
+function readerVerificationSummary(){
+ const ledger=readerLedger()
+ if(!ledger)return ''
+ const counts=['confirmed','pre-existing','decision','inconclusive','blocked'].map(key=>{
+   const n=ledger.filter(r=>r.outcome===key&&findings.some(f=>f.id===r.id)).length
+   const label={confirmed:n===1?'Confirmed issue':'Confirmed issues','pre-existing':n===1?'Pre-existing issue':'Pre-existing issues',decision:n===1?'Decision needed':'Decisions needed',inconclusive:'Inconclusive',blocked:'Blocked · Unable to verify'}[key]
+   return '<div class="vr-total vr-'+key+'"><strong>'+n+'</strong><span>'+label+'</span></div>'
+ }).join('')
+ return '<section class="vr-summary" aria-label="Verification outcomes"><h2>Findings by verification outcome</h2><div class="vr-totals">'+counts+'</div></section>'
+}
+function readerRecordDetails(r,compact=false){
+ return '<dl class="vr-details">'+[[compact?'': 'Method',compact?'':r.method],['Evidence',r.evidence],['Reviewed revision',r.head],['Base revision',r.base],['Comparison',r.comparison],['Next step',r.next]].filter(([,v])=>v).map(([k,v])=>'<div><dt>'+e(k)+'</dt><dd>'+e(v)+'</dd></div>').join('')+'</dl>'
+}
+function readerVerificationResult(f){
+ const r=readerRecord(f)
+ if(!r)return ''
+ return '<section class="vr-result" aria-label="Verification result"><h2><span class="vr-badge vr-'+e(r.outcome)+'">'+e(readerOutcomeNames[r.outcome]||r.outcome)+'</span></h2>'+readerRecordDetails(r,true)+'</section>'
+}
+function readerVerificationHistory(){
+ const rows=readerLedger()?.filter(r=>['ruled-out','duplicate'].includes(r.outcome))||[]
+ if(!rows.length)return ''
+ return '<details class="vr-history"><summary>Verification history · '+rows.length+' excluded '+(rows.length===1?'candidate':'candidates')+'</summary>'+
+ '<p>These candidates are excluded from active findings and My review.</p>'+rows.map(r=>{
+   const original=findings.findIndex(f=>f.id===r.duplicateOf&&readerActive(f))
+   return '<details class="vr-history-row"><summary><span class="vr-badge">'+e(readerOutcomeNames[r.outcome]||r.outcome)+'</span> '+e(r.title)+'</summary>'+
+    (byPR.has(r.pr)?'<p>'+e(prLabel(byPR.get(r.pr)))+'</p>':'')+readerRecordDetails(r)+(r.duplicateOf?'<p>Original: '+(original>=0?'<a href="#reader/review/'+original+'">'+e(findings[original].title)+'</a>':e(r.duplicateOf))+'</p>':'')+'</details>'
+ }).join('')+'</details>'
+}
 function readerFindingOrder(){
  const rank=f=>f.kind==='Risk'?({High:0,Medium:1,Low:2}[f.level]??3):4
- return readerPROrder().flatMap(p=>findings.map((item,i)=>({item,i})).filter(({item})=>readerFindingPr(item)===p.id)
+ return readerPROrder().flatMap(p=>findings.map((item,i)=>({item,i})).filter(({item})=>readerActive(item)&&readerFindingPr(item)===p.id)
    .sort((a,b)=>rank(a.item)-rank(b.item)||a.i-b.i))
 }
 function readerDecisionButton(mode,label,glyph,active){
@@ -98,33 +133,133 @@ function readerContextMark(kind){
  return '<svg class="ctx-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[kind]+'"/></svg>'
 }
 function readerContextIntro(f,c){
- const route={'Normal use':'common','Occasional use':'unusual','Edge case':'edge'}[c.usage]
- const method=/simulat/i.test(c.evidence)?'lab':/review|code/i.test(c.evidence)?'code':'check'
  const choices=c.choices?.length?'<dl class="ctx-settings">'+c.choices.map(([name,meaning])=>'<div><dt>'+e(name)+'</dt><dd>'+e(meaning)+'</dd></div>').join('')+'</dl>':''
  const rows=c.example.map(([action,result],i)=>'<li><span class="ctx-num" aria-hidden="true">'+(i+1)+'</span><div class="ctx-action">'+e(action)+'</div><div class="ctx-result">'+e(result)+'</div></li>').join('')
  const impact=f.level?e(f.level)+' potential impact':'Decision needed'
- return '<div class="ctx-intro"><p class="ctx-goal">'+e(c.goal)+'</p>'+choices+
-   '<div class="ctx-scan"><section aria-label="How this can happen"><h2 title="Estimate for this workflow, not measured usage">'+readerContextMark(route)+e(c.usage)+'</h2><p>'+e(c.trigger)+'</p></section>'+
-   '<section aria-label="What was checked"><h2>'+readerContextMark(method)+e(c.evidence)+'</h2><p>'+e(c.proof)+'</p></section></div>'+
-   '<section class="ctx-case"><h2>'+e(c.exampleTitle||'Example')+'</h2><ol>'+rows+'</ol>'+
-   '<div class="ctx-impact"><div>'+readerContextMark('flag')+'<strong>'+impact+'</strong>'+(f.when?'<span>'+e(f.when)+'</span>':'')+'</div><p>'+e(c.impact)+'</p></div></section></div>'
+ const consequence='<div class="ctx-impact"><div>'+readerContextMark('flag')+'<strong>'+impact+'</strong>'+(f.when?'<span>'+e(f.when)+'</span>':'')+'</div><p>'+e(c.impact)+'</p></div>'
+ return '<div class="ctx-intro"><p class="ctx-goal">'+e(c.goal)+'</p>'+readerVerificationResult(f)+consequence+
+   readerDetailLabels(f)+choices+
+   '<section class="ctx-case"><h2>'+e(c.exampleTitle||'Example')+'</h2><ol>'+rows+'</ol></section></div>'
 }
+// Evidence describes the scope of a check, never the severity or frequency of a risk.
+function readerFindingLabels(f){
+ const c=f.reviewGuide?.context||{}, checks=(data.v2.checks||[]).filter(x=>x.findingId===f.id)
+ const failed=checks.find(x=>x.status==='failed'&&!/simulat/i.test(x.method||''))||checks.find(x=>x.status==='failed')
+ const passed=!failed&&checks.find(x=>x.status==='passed')
+ const simulated=failed&&/simulat/i.test(failed.method||'')
+ const usage=['Normal use','Occasional use','Edge case'].includes(c.usage)?c.usage:'Usage not assessed'
+ const method=String(c.evidence||f.evidenceMethod||checks[0]?.method||'')
+ const code=/^(?:phone |static |database )?code review(?: · existing risk)?$/i.test(method)||/^(?:static inspection|code inspection)$/i.test(method)
+ const sim=/simulat/i.test(method),codeAndTests=/code and test/i.test(method)
+ const record=readerRecord(f)
+ const label=record?readerOutcomeNames[record.outcome]||record.outcome:simulated?'Reproduced in simulation · App unverified':
+   failed?'Check failed · Scope limited':
+   passed&&/simulat/i.test(passed.method||'')?'Simulation passed · Scope limited':
+   passed?'Check passed · Scope limited':
+   codeAndTests?'Code and tests inspected':
+   code?(f.kind==='Risk'?'Potential issue · Code inspection only':'Code inspection only'):
+   sim?'Simulation only · App unverified':
+   method||'Evidence not recorded'
+ const usageHelp=usage==='Normal use'?'An everyday action can trigger this. Frequency is estimated from the workflow.':
+   usage==='Occasional use'?'This is an expected action that people might take from time to time. Frequency is estimated.':
+   usage==='Edge case'?'This takes unusual conditions, timing or a particular sequence of actions. Frequency is estimated.':
+   'The report does not classify how often this workflow occurs.'
+ const evidenceHelp=record?([record.method,record.evidence,record.outcome==='blocked'?'The required verification could not be completed.':''].filter(Boolean).join(' · ')||'See the verification result for the recorded evidence.'):failed?(simulated?'The problem occurred with simulated inputs. The result in the running app could still differ.':'A check failed. See How to verify for the exact steps and expected result.'):
+   passed&&/simulat/i.test(passed.method||'')?'The simulation produced the expected result for the inputs tested. The full workflow may still need checking.':
+   passed?'A linked check passed only within its recorded scope. See How to verify for limits.':
+   codeAndTests?'The code and existing tests were inspected. Inspection alone does not establish a failure in the running app.':
+   /database/i.test(method)?'The database change was inspected. A rollback or migration rehearsal may still be needed.':
+   code?'Reading the code suggests this could happen. The reviewer has yet to confirm it in the running app.':
+   /request/i.test(method)?'The request shape was checked. This does not confirm the external service or the resulting user experience.':
+   /browser/i.test(method)?'The browser review covers only the pages and states inspected. Check the evidence for limits.':
+   sim?'A simulation checks the modeled behavior. It does not verify the app or saved data.':
+   /test/i.test(method)?'Automated tests cover their stated cases. Other paths and the running app may remain unverified.':
+   /wording|requirement/i.test(method)?'The written rules or wording were compared. Runtime behavior remains unverified.':
+   method?'The report records this evidence method. See How to verify for its scope and limits.':'No evidence method was recorded.'
+ return {usage,label,usageHelp,evidenceHelp,usageIcon:({'Normal use':'common','Occasional use':'unusual','Edge case':'edge'})[usage]||'check',
+   evidenceIcon:simulated||sim?'lab':code?'code':'check'}
+}
+let readerHelpId=0
+function readerLabelHelp(label,help,icon,kind){
+ const id='reader-label-help-'+(++readerHelpId)
+ return '<span class="ctx-label-help ctx-label-'+kind+'" data-icon="'+icon+'"><button type="button" class="ctx-label-button" aria-expanded="false" aria-describedby="'+id+'" aria-controls="'+id+'">'+readerContextMark(icon)+'<span>'+e(label)+'</span></button><span class="ctx-help-text" id="'+id+'" role="tooltip">'+e(help)+'</span></span>'
+}
+// A fixed tooltip stays inside the viewport even in the scrolling findings rail.
+function readerCloseHelp(){
+ document.querySelectorAll('.ctx-label-help[data-visible]').forEach(h=>{
+   delete h.dataset.visible
+   h.querySelector('button').setAttribute('aria-expanded','false')
+ })
+}
+function readerShowHelp(button){
+ const host=button.closest('.ctx-label-help'),tip=host?.querySelector('.ctx-help-text')
+ if(!tip||host.dataset.dismissed||host.dataset.visible)return
+ readerCloseHelp()
+ host.dataset.visible='true'
+ const r=button.getBoundingClientRect(),t=tip.getBoundingClientRect(),gap=8
+ tip.style.left=Math.max(gap,Math.min(r.left,window.innerWidth-t.width-gap))+'px'
+ tip.style.top=(r.bottom+gap+t.height<=window.innerHeight? r.bottom+gap:Math.max(gap,r.top-t.height-gap))+'px'
+}
+document.addEventListener('pointerover',ev=>{
+ const b=ev.target.closest('.ctx-label-button')
+ if(b&&ev.pointerType!=='touch')readerShowHelp(b)
+})
+document.addEventListener('pointerout',ev=>{
+ const h=ev.target.closest('.ctx-label-help')
+ if(!h||h.contains(ev.relatedTarget))return
+ delete h.dataset.dismissed
+ if(h.querySelector('button').getAttribute('aria-expanded')!=='true'&&!h.contains(document.activeElement))delete h.dataset.visible
+})
+document.addEventListener('focusin',ev=>{
+ if(ev.target.matches('.ctx-label-button'))readerShowHelp(ev.target)
+})
+document.addEventListener('focusout',ev=>{
+ const h=ev.target.closest('.ctx-label-help')
+ if(!h||h.contains(ev.relatedTarget))return
+ delete h.dataset.dismissed
+ if(h.querySelector('button').getAttribute('aria-expanded')!=='true')delete h.dataset.visible
+})
+document.addEventListener('click',ev=>{
+ const button=ev.target.closest('.ctx-label-button')
+ const wasOpen=button?.getAttribute('aria-expanded')==='true'
+ readerCloseHelp()
+ if(button&&!wasOpen){
+   delete button.closest('.ctx-label-help').dataset.dismissed
+   readerShowHelp(button);button.setAttribute('aria-expanded','true')
+ }
+})
+document.addEventListener('keydown',ev=>{
+ if(ev.key!=='Escape')return
+ document.querySelectorAll('.ctx-label-help[data-visible]').forEach(h=>{h.dataset.dismissed='true'})
+ readerCloseHelp()
+})
+window.addEventListener('resize',readerCloseHelp)
+window.addEventListener('scroll',readerCloseHelp,true)
 function readerContextRow(f){
- const c=readerFindingContext(f)
- if(!c)return e(f.title)
- const method=/simulat/i.test(c.evidence)?'Simulation':/browser/i.test(c.evidence)?'Browser review':/request test/i.test(c.evidence)?'Request test':/requirements|wording/i.test(c.evidence)?'Rule review':/review|code/i.test(c.evidence)?'Code review':c.evidence
- return '<span class="ctx-link">'+e(c.shortTitle)+'<small title="'+e(c.usage+' · '+c.evidence)+'">'+e(c.usage.replace('Occasional use','Occasional')+' · '+method)+'</small></span>'
+ return '<span class="ctx-link">'+e(readerFindingContext(f)?.shortTitle||f.title)+'</span>'
+}
+function readerRowLabels(f){
+ const l=readerFindingLabels(f)
+ return '<div class="ctx-row-labels">'+readerLabelHelp(l.usage,l.usageHelp,l.usageIcon,'usage')+
+   readerLabelHelp(l.label,l.evidenceHelp,l.evidenceIcon,'evidence')+'</div>'
+}
+function readerDetailLabels(f){
+ const l=readerFindingLabels(f)
+ const c=f.reviewGuide?.context||{}
+ return '<div class="ctx-detail-labels ctx-scan"><section aria-label="How this can happen"><span class="ctx-dimension">How this can happen</span>'+readerLabelHelp(l.usage,l.usageHelp,l.usageIcon,'usage')+
+   (c.trigger?'<p>'+e(c.trigger)+'</p>':'')+'</section><section aria-label="What was checked"><span class="ctx-dimension">What was checked</span>'+readerLabelHelp(readerRecord(f)?.method||l.label,l.evidenceHelp,l.evidenceIcon,'evidence')+
+   (!readerRecord(f)&&(c.proof||f.evidenceDetail)?'<p>'+e(c.proof||f.evidenceDetail)+'</p>':'')+'</section></div>'
 }
 function readerFindingRail(i,list){
  const active=readerFindingPr(findings[i])
  const glyph=readerFindingGlyph
  return '<aside class="reader-finding-rail lab-rail rm-rail"><details class="contents" '+(matchMedia('(min-width:851px)').matches?'open':'')+'><summary>Findings · '+list.filter(({item})=>readerItem(item).status==='open').length+' open '+glyph('down')+'</summary>'+
  readerPROrder().map(p=>{
-   const group=list.filter(({item})=>readerFindingPr(item)===p.id)
+   const group=list.filter(({item})=>readerActive(item)&&readerFindingPr(item)===p.id)
    if(!group.length)return ''
    return '<details class="rail-group" '+(p.id===active?'open':'')+'><summary>'+e(prLabel(p))+' · '+e(p.short||p.title)+'</summary>'+
     group.map(({item:f,i:n})=>{const status=readerItem(f).status
-      return '<a href="#reader/review/'+n+'" class="reader-row lab-row lab-'+e(status)+(i===n?' active':'')+'" '+(i===n?'aria-current="page"':'')+'><span aria-label="'+e(status)+'">'+glyph(status)+'</span>'+readerContextRow(f)+'</a>'
+      return '<div class="ctx-row-wrap"><a href="#reader/review/'+n+'" class="reader-row lab-row lab-'+e(status)+(i===n?' active':'')+'" '+(i===n?'aria-current="page"':'')+'><span aria-label="'+e(status)+'">'+glyph(status)+'</span>'+readerContextRow(f)+'</a>'+readerRowLabels(f)+'</div>'
     }).join('')+'</details>'
  }).join('')+'</details><a class="reader-queue lab-queue" href="#reader/decision">'+glyph('added')+'My review <b>'+readerReviewCount()+'</b></a></aside>'
 }
@@ -133,13 +268,14 @@ function readerFindingEvidence(f){
  const maxSpan=g.timeline?.length===2?Math.max(...g.timeline.map(row=>Number(row.span)||1)):0
  const timeline=maxSpan?'<div class="reader-timeline lab-dates">'+g.timeline.map(row=>
    '<div><span>'+e(row.label)+'</span><div class="lab-axis"><strong>'+e(row.start)+'</strong><i>'+e(row.span)+' days</i></div><strong>'+e(row.end)+'</strong></div>').join('')+'</div>':''
- const control=typeof verificationControl==='function'?verificationControl(f.id):''
+ const record=readerRecord(f)
+ const control=typeof verificationControl==='function'&&(!readerLedger()||['inconclusive','blocked'].includes(record?.outcome))?verificationControl(f.id):''
  const check=data.v2.checks?.find(c=>c.findingId===f.id), status=check?.status||'unverified'
- const badge=status==='passed'?'Check passed':status==='failed'?'Check failed':'Needs verification'
- return (readerFindingContext(f)?'':(f.context?'<p class="lead lab-lead">'+rich(f.context)+'</p>':'')+timeline+
+ const badge=record?(readerOutcomeNames[record.outcome]||record.outcome):status==='passed'?'Check passed':status==='failed'?'Check failed':'Needs verification'
+ return (readerFindingContext(f)?'':(f.context&&!readerRecord(f)?'<p class="lead lab-lead">'+rich(f.context)+'</p>':'')+timeline+
   (!timeline&&f.examples?.[0]?.input?'<section class="reader-example lab-example"><strong>Example</strong><p>'+rich(f.examples[0].input)+'</p></section>':'')+
   '<p class="lab-impact"><b>'+(f.kind==='Risk'?'What could go wrong':'Why it matters')+'</b> · '+rich(f.body)+'</p>')+
-  '<section class="reader-evidence lab-evidence"><div class="lab-heading"><h2>How to verify</h2><span class="lab-tag is-'+e(status)+'">'+glyph(status==='passed'?'check':'info')+badge+'</span></div><p class="lab-method">'+rich(g.status)+'</p>'+
+  '<section class="reader-evidence lab-evidence"><div class="lab-heading"><h2>How to verify</h2><span class="lab-tag is-'+e(record?record.outcome:status)+'">'+glyph((record?record.outcome==='confirmed':status==='passed')?'check':'info')+badge+'</span></div>'+(record?'':'<p class="lab-method">'+rich(g.status)+'</p>')+
    (g.surface?'<p class="lab-method"><b>Surface</b> · '+rich(g.surface)+'</p>':'')+
    (g.setup?'<p class="lab-method"><b>Setup</b> · '+rich(g.setup)+'</p>':'')+
    (g.steps.length?'<ol>'+g.steps.map(s=>'<li>'+rich(s)+'</li>').join('')+'</ol>':'')+
@@ -170,23 +306,23 @@ function readerFindingComposer(f){
  '<details class="reader-private lab-note" '+(item.note?'open':'')+'><summary>'+glyph('lock')+'Private note '+glyph('down')+'</summary><label for="reader-private-note">Saved in this browser only. Never included in the review.</label><textarea id="reader-private-note" rows="2">'+e(item.note||'')+'</textarea></details></section>'
 }
 function readerReview(index){
- const list=readerFindingOrder(),i=findings[index]?index:(list.find(({item})=>readerItem(item).status==='open')?.i??list[0]?.i),f=findings[i]
- if(!f)return '<div class="reader-empty"><h1>Findings</h1><p>No findings recorded.</p>'+readerLink('decision','My review')+'</div>'
+ const list=readerFindingOrder(),i=findings[index]&&readerActive(findings[index])?index:(list.find(({item})=>readerItem(item).status==='open')?.i??list[0]?.i),f=findings[i]
+ if(!f)return '<div class="reader-empty"><h1>Findings</h1>'+readerVerificationSummary()+'<p>No active findings recorded.</p>'+readerVerificationHistory()+'</div>'
  const item=readerItem(f),pos=list.findIndex(x=>x.i===i),glyph=readerFindingGlyph
  const next=list.slice(pos+1).concat(list.slice(0,pos)).find(({item})=>readerItem(item).status==='open')
  const alternatives=(f.alternatives||[]).map((a,n)=>'<div class="reader-alt lab-alt"><h4>'+rich(a.action)+'</h4><p>'+rich(a.tradeoff)+'</p>'+
    (a.verify?'<p><b>Check</b> · '+rich(a.verify)+'</p>':'')+
    '<button type="button" class="lab-btn lab-outline" data-reader-decision="alt'+n+'">'+(item.mode==='alt'+n&&readerIncluded(f)?'Included in My review':f.alternatives.length>1?'Use this option':'Use this alternative')+'</button></div>').join('')
  const rec=f.recommendation||f.why,context=readerFindingContext(f)
- return '<div class="reader-finding-layout lab-page">'+readerFindingRail(i,list)+'<article class="reader-finding lab-review'+(context?' ctx-finding':'')+'" data-reader-finding="'+i+'">'+
-  (context?'<div class="ctx-intro ctx-title"><div class="ctx-kicker">'+e(readerPRName(readerFindingPr(f)))+' <span aria-hidden="true">/</span> '+e(byPR.get(readerFindingPr(f))?.short||'')+'</div><h1>'+e(f.title)+'</h1></div>'+readerContextIntro(f,context):'<div class="eyebrow">'+e(readerPRName(readerFindingPr(f)))+' · '+e(f.when||f.kind)+' <span class="reader-severity">'+e(f.level||f.kind)+'</span></div><h1>'+rich(f.title)+'</h1>')+readerFindingEvidence(f)+
+ return '<div class="reader-findings-page">'+readerVerificationSummary()+readerVerificationHistory()+'<div class="reader-finding-layout lab-page">'+readerFindingRail(i,list)+'<article class="reader-finding lab-review'+(context?' ctx-finding':'')+'" data-reader-finding="'+i+'">'+
+  (context?'<div class="ctx-intro ctx-title"><div class="ctx-kicker">'+e(readerPRName(readerFindingPr(f)))+' <span aria-hidden="true">/</span> '+e(byPR.get(readerFindingPr(f))?.short||'')+'</div><h1>'+e(f.title)+'</h1></div>'+readerContextIntro(f,context):'<div class="eyebrow">'+e(readerPRName(readerFindingPr(f)))+' · '+e(f.when||f.kind)+' <span class="reader-severity">'+e(f.level||f.kind)+'</span></div><h1>'+rich(f.title)+'</h1>'+(readerRecord(f)&&f.context?'<p class="lead">'+rich(f.context)+'</p>':'')+readerVerificationResult(f)+readerDetailLabels(f))+readerFindingEvidence(f)+
   '<section class="reader-recommendation lab-rec"><h2>'+(f.recommendation?'Recommendation':'Decision to make')+'</h2><p>'+rich(rec||f.body)+'</p>'+
    (f.recommendation&&f.why?'<p class="lab-why">'+rich(f.why)+'</p>':'')+
    (alternatives?'<details class="reader-alternatives lab-alts" '+(item.mode?.startsWith('alt')?'open':'')+'><summary>'+glyph('down')+'Compare '+(f.alternatives.length===1?'another approach':f.alternatives.length+' approaches')+'</summary>'+alternatives+'</details>':'')+'</section>'+
   readerFindingComposer(f)+'<div class="reader-finding-end end">'+(f.stories?.length?readerLink('read/'+f.stories[0],'Read the story','plain'):'')+
    (next?readerLink('review/'+next.i,'Next open finding'):readerLink('decision','My review'))+'</div>'+
   '<div class="reader-finding-links">'+readerOpen('findings/'+i,'Original finding')+readerOpen('review','Hunk review')+readerOpen('checks','Verification')+'</div>'+
-  '<div class="reader-live" aria-live="polite"></div></article></div>'
+  '<div class="reader-live" aria-live="polite"></div></article></div></div>'
 }
 function readerRefreshFinding(i){
  const header=document.querySelector('.rm-reader .rm-bar')

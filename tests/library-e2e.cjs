@@ -46,7 +46,12 @@ function fixture() {
     fs.writeFileSync(path.join(out,'narrative.html'),narrative);
     return out;
   };
-  return [make('catalog','Catalog service review'),make('checkout','Checkout boundary review')];
+  const ledger=path.join(tmp,'ledger');fs.mkdirSync(ledger);
+  for (const [source,target] of [['graphs.json','graphs.json'],['diffs.json','diffs.json']])
+    fs.copyFileSync(path.join(folder,'peer',source),path.join(ledger,target));
+  fs.copyFileSync(path.join(folder,'ledger-reader.json'),path.join(ledger,'scenarios.json'));
+  fs.writeFileSync(path.join(ledger,'narrative.html'),'<header><h1>Verification ledger review</h1></header>\n<!-- review-map:graph -->\n<section id="brief"><h2>Brief</h2><p>Verify the boundary.</p></section>\n');
+  return [make('catalog','Catalog service review'),make('checkout','Checkout boundary review'),ledger];
 }
 (async()=>{
   let browser, running=false;
@@ -67,7 +72,7 @@ function fixture() {
     assert((await ev('document.querySelector(".command").textContent')).includes('pr-review-map open <folder>'));
     await shot('library-empty');
     assert.equal((await json(base+'/api/reviews')).reviews.length,0);
-    const [first,second]=fixture();
+    const [first,second,ledger]=fixture();
     assert.equal(urlFrom(cli('open',first,'--no-open')),base);
     assert.equal(urlFrom(cli('open',second,'--no-open')),base);
     const initial=await json(base+'/api/reviews');
@@ -105,6 +110,8 @@ function fixture() {
     await until(()=>frame('d.location.hash==="#reader/review/1"&&!!d.querySelector("[data-reader-decision=question]")'),'resume finding');
     assert.equal(await frame('d.querySelector("#reader-comment").value'),comment);
     assert.equal(await frame('d.querySelector("#reader-private-note").value'),note);
+    await browser.open(base+review.reviewUrl+'#reader/review/0');
+    await until(()=>frame('d.location.hash==="#reader/review/0"&&!!d.querySelector(".reader-work")'),'explicit finding link overrides saved route');
     const exported=await fetch(base+review.exportUrl);
     assert(exported.ok,'export response');
     const html=await exported.text();
@@ -121,6 +128,26 @@ function fixture() {
     assert(await ev('document.documentElement.scrollWidth<=document.documentElement.clientWidth'),'narrow overflow');
     await click('#theme-toggle');
     assert(await ev('["light","dark"].includes(document.documentElement.dataset.theme)'));
+    assert.equal(urlFrom(cli('open',ledger,'--no-open','--require-verification')),base);
+    const ledgerReview=(await json(base+'/api/reviews')).reviews.find(r=>r.title==='Verification ledger review');
+    assert(ledgerReview,'verification ledger registered');
+    await browser.viewport(1440,900,false);
+    await browser.open(base+ledgerReview.reviewUrl+'#reader/review/3');
+    await until(()=>frame('d.location.hash==="#reader/review/3"&&!!d.querySelector(".vr-result")'),'ledger finding');
+    assert(await frame('d.querySelector(".vr-result").textContent.includes("Inconclusive")&&!!d.querySelector(".reader-evidence [data-verification-copy]")'));
+    assert(await frame('d.querySelectorAll(".reader-finding-rail a.reader-row").length===5&&!!d.querySelector(".vr-history:not([open])")'));
+    await frameAct('(d.querySelector("[data-reader-decision=question]").click(),true)');
+    await frameAct('(()=>{const n=d.querySelector("#reader-private-note");n.value="PRIVATE ledger note";n.dispatchEvent(new w.Event("input",{bubbles:true}));return true})()');
+    await until(async()=>JSON.stringify(await json(base+'/api/reviews/'+ledgerReview.id+'/state')).includes('PRIVATE ledger note'),'ledger save');
+    const ledgerExport=await (await fetch(base+ledgerReview.exportUrl)).text();
+    assert(!ledgerExport.includes('PRIVATE ledger note'),'ledger private note leaked');
+    const ledgerFile=path.join(tmp,'ledger-export.html');fs.writeFileSync(ledgerFile,ledgerExport);
+    await browser.open('file://'+ledgerFile);
+    await until(()=>frame('!!d.querySelector(".rm-reader")'),'standalone ledger');
+    await frameAct('(d.location.hash="#reader/review/0",true)');
+    await until(()=>frame('d.location.hash==="#reader/review/0"&&!!d.querySelector(".vr-result")'),'exported ledger finding');
+    assert(await frame('!d.querySelector(".reader-evidence [data-verification-copy]")&&!!d.querySelector(".vr-history:not([open])")'));
+    assert(!(await ev('!!document.querySelector(".web-review-bar")')),'ledger export should be standalone');
     assert.deepEqual(browser.errors,[]);
     console.log('Library E2E passed: launch, search/filter, SQLite save/restart/resume, private export, standalone and responsive UI.');
   } catch (error) {

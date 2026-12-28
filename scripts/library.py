@@ -109,6 +109,8 @@ def server_url(home, command):
 def source_options(parser):
     parser.add_argument("source", nargs="?", help="Review input directory or existing review ID")
     parser.add_argument("--no-open", action="store_true", help="Print the URL without opening a browser")
+    parser.add_argument("--require-verification", action="store_true",
+                        help="Require a validated pre-review verification history on import")
     for flag in ("graph", "diffs", "narrative", "scenarios", "title", "lang", "storage-key",
                  "strings", "since-review", "previous"):
         parser.add_argument("--" + flag)
@@ -119,7 +121,13 @@ def source_options(parser):
 
 
 def open_review(home, db, source, no_open, **kwargs):
+    require_verification = kwargs.pop("require_verification", False)
     rid = None
+
+    def require_history(bundle):
+        journey = ((bundle.get("scenarios") or {}).get("journey") or {}).get("v2") or {}
+        if "verificationHistory" not in journey:
+            raise ValueError("--require-verification needs journey.v2.verificationHistory")
     if kwargs.get("contexts"):
         contexts = {}
         for pair in kwargs["contexts"]:
@@ -132,10 +140,28 @@ def open_review(home, db, source, no_open, **kwargs):
         if any(value is not None for value in kwargs.values()):
             raise ValueError("An existing review ID cannot be combined with source options.")
         db.state(source)
+        if require_verification:
+            require_history(db.get(source))
         rid = source
     elif source or any(value is not None for value in kwargs.values()):
         bundle = load_bundle(source, **kwargs)
+        from recheck import TASKS, check_coverage
+        # Explicit --scenarios can point outside the source directory.
+        locations = []
+        if source:
+            locations.append(Path(source))
+        if kwargs.get("scenarios"):
+            locations.append(Path(kwargs["scenarios"]).parent)
+        workdirs = list(dict.fromkeys(p.resolve() for p in locations if (p / TASKS).exists()))
+        if require_verification or workdirs:
+            require_history(bundle)
+        for directory in workdirs:
+            original_spot_check = check_coverage(directory, bundle, db)
+            if kwargs.get("spot_check") is None and original_spot_check is not None:
+                bundle["spotCheck"] = original_spot_check
         rid = db.save(bundle, bundle_metadata(bundle))
+    elif require_verification:
+        raise ValueError("--require-verification needs source inputs or a review ID")
     url = server_url(home, "open") + ("reviews/" + rid if rid else "")
     print(url, flush=True)
     if not no_open:

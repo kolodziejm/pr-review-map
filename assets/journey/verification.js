@@ -24,6 +24,10 @@ async function copyReaderText(text, button, field, reveal, hide) {
 // edited comments never become instructions for the verification agent.
 function verificationRecipe(findingId, check) {
   if (data.outdated?.length || (check && check.status !== 'unverified')) return null
+  const ledger = Array.isArray(data.v2?.verificationHistory) ? data.v2.verificationHistory : null
+  const linkedId = findingId || check?.findingId
+  const record = linkedId ? ledger?.find(r => r.id === linkedId) : null
+  if (record && !['inconclusive','blocked'].includes(record.outcome)) return null
   const finding = findingId ? findings.find(f => f.id === findingId) : null
   const pending = finding ? data.v2.checks.filter(c => c.status === 'unverified' && c.findingId === findingId) : []
   const step = pending.length === 1 ? stories[pending[0].story]?.steps[pending[0].step] : null
@@ -41,7 +45,8 @@ function verificationRecipe(findingId, check) {
   const expected = plan?.expected || scope?.expected || scope?.rule
   const steps = plan?.steps || [scope.next || 'Check whether the expected behavior holds in the reviewed version.']
   const context = plan?.setup || stories[scope?.story]?.summary
-  const evidence = plan?.evidence || scope?.evidence
+  const evidence = record?.evidence || plan?.evidence || scope?.evidence
+  const next = record?.next || scope?.next
   const version = anchor.side === 'old' ? 'base version' + (pr.verificationBase ? ' ' + pr.verificationBase : '') : 'PR version'
   const reference = file.path + ':' + anchor.line + ' (' + version + ')'
   const text = [
@@ -56,6 +61,7 @@ function verificationRecipe(findingId, check) {
     '',
     ...(evidence ? ['Evidence so far', evidence] : []),
     ...(plan?.limit ? ['Still to verify', plan.limit] : []),
+    ...(next ? ['Next step', next] : []),
     '',
     'Setup — ' + target,
     ...(context ? [context] : []),

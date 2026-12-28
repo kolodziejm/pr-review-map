@@ -246,6 +246,10 @@ viewer storage key and IDs independently.
 
 ## V2 for single PRs and stacks
 
+New guided maps include [`journey.v2.verificationHistory`](verification-first.md).
+Its retained IDs must exactly match `review`. Disproved and duplicate claims
+appear only in history. Both arrays can be empty. Older maps remain readable.
+
 For new reports add the assessment from `references/assessment.md` to this `journey.v2` example. Keep `journey.prs`, optional peer metadata,
 stories, findings and verification as above. Existing inputs without v2 keep the
 previous viewer. Use graph keys even when display names or PR numbers collide.

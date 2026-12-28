@@ -184,61 +184,66 @@ def load_bundle(directory=None, *, graph=None, diffs=None, narrative=None, scena
     return bundle
 
 
-def render_bundle(bundle):
-    """Return a full standalone HTML page. Only temporary source files are materialized."""
+def materialize_inputs(bundle, root):
+    """Write only stored inputs into a private, empty directory."""
     if not isinstance(bundle, dict) or bundle.get("version") != VERSION:
         raise ValueError("Unsupported review bundle")
     if bundle.get("mode") not in ("self", "review"):
         raise ValueError("Invalid review mode")
+
+    def put(name, data, raw=False):
+        path = root / name
+        path.write_text(data if raw else json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        return path
+
+    graph = put("graphs.json", bundle["graph"])
+    diffs = put("diffs.json", bundle["diffs"])
+    keys = [p["key"] for p in [*bundle["graph"].get("prs", []), *bundle["graph"].get("parents", [])]]
+    narrative = put("narrative.html", clean_narrative(bundle["narrative"], keys), True)
+
+    def optional(key, filename):
+        return put(filename, bundle[key]) if bundle.get(key) is not None else None
+
+    context_pairs = []
+    for key, value in bundle.get("contexts", {}).items():
+        if not assemble.manifest.KEY.fullmatch(key):
+            raise ValueError("Invalid context key")
+        context_pairs.append(f"{key}={put(f'context-{key}.json', value)}")
+
+    screen_path = None
+    if bundle.get("screens") is not None:
+        rows = []
+        for i, entry in enumerate(bundle["screens"]):
+            row = {k: v for k, v in entry.items() if k not in ("before", "after", "stale", "prName")}
+            for side in ("before", "after"):
+                uri = entry.get(side)
+                if uri is None:
+                    row[side] = None
+                    continue
+                match = re.fullmatch(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)", uri)
+                if not match:
+                    raise ValueError("Invalid screenshot data")
+                data = base64.b64decode(match[2], validate=True)
+                name = f"screen-{i}-{side}.{match[1]}"
+                (root / name).write_bytes(data)
+                row[side] = name
+            rows.append(row)
+        screen_path = put("screens.json", {"screens": rows})
+    args = SimpleNamespace(
+        graph=graph, diffs=diffs, narrative=narrative, title=bundle["title"],
+        lang=bundle.get("lang", "en"), mode=bundle["mode"], storage_key=bundle.get("storageKey"),
+        target="local", template=assemble.DEFAULT_TEMPLATE, out=root / "unused.html", no_manifest=True, offline=True,
+        strings=optional("strings", "strings.json"), previous=optional("previous", "previous.json"),
+        since_review=optional("sinceReview", "since-review.json"), scenarios=optional("scenarios", "scenarios.json"),
+        screens=screen_path, context=context_pairs, spot_check=bundle.get("spotCheck", assemble.attention.SPOT_DEFAULT),
+    )
+    return args
+
+
+def render_bundle(bundle):
+    """Return a full standalone HTML page. Only temporary source files are materialized."""
     with tempfile.TemporaryDirectory(prefix="review-render-") as tmp:
-        root = Path(tmp)
-
-        def put(name, data, raw=False):
-            path = root / name
-            path.write_text(data if raw else json.dumps(data, ensure_ascii=False), encoding="utf-8")
-            return path
-
-        graph = put("graphs.json", bundle["graph"])
-        diffs = put("diffs.json", bundle["diffs"])
-        keys = [p["key"] for p in [*bundle["graph"].get("prs", []), *bundle["graph"].get("parents", [])]]
-        narrative = put("narrative.html", clean_narrative(bundle["narrative"], keys), True)
-
-        def optional(key, filename):
-            return put(filename, bundle[key]) if bundle.get(key) is not None else None
-
-        context_pairs = []
-        for i, (key, value) in enumerate(bundle.get("contexts", {}).items()):
-            if not assemble.manifest.KEY.fullmatch(key):
-                raise ValueError("Invalid context key")
-            context_pairs.append(f"{key}={put(f'context-{i}.json', value)}")
-
-        screen_path = None
-        if bundle.get("screens") is not None:
-            rows = []
-            for i, entry in enumerate(bundle["screens"]):
-                row = {k: v for k, v in entry.items() if k not in ("before", "after", "stale", "prName")}
-                for side in ("before", "after"):
-                    uri = entry.get(side)
-                    if uri is None:
-                        row[side] = None
-                        continue
-                    match = re.fullmatch(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)", uri)
-                    if not match:
-                        raise ValueError("Invalid screenshot data")
-                    data = base64.b64decode(match[2], validate=True)
-                    name = f"screen-{i}-{side}.{match[1]}"
-                    (root / name).write_bytes(data)
-                    row[side] = name
-                rows.append(row)
-            screen_path = put("screens.json", {"screens": rows})
-        args = SimpleNamespace(
-            graph=graph, diffs=diffs, narrative=narrative, title=bundle["title"],
-            lang=bundle.get("lang", "en"), mode=bundle["mode"], storage_key=bundle.get("storageKey"),
-            target="local", template=assemble.DEFAULT_TEMPLATE, out=root / "unused.html", no_manifest=True, offline=True,
-            strings=optional("strings", "strings.json"), previous=optional("previous", "previous.json"),
-            since_review=optional("sinceReview", "since.json"), scenarios=optional("scenarios", "scenarios.json"),
-            screens=screen_path, context=context_pairs, spot_check=bundle.get("spotCheck", assemble.attention.SPOT_DEFAULT),
-        )
+        args = materialize_inputs(bundle, Path(tmp))
         try:
             page, _, _, _ = assemble.render(args)
         except SystemExit as error:

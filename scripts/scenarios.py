@@ -232,6 +232,90 @@ def validate_image(image, where):
         raise ValueError(f"{where}: invalid or oversized PNG")
 
 
+def _verification_history(raw, graph, revisions, review, checks):
+    """Validate candidate outcomes against active findings and pinned revisions."""
+    where = "journey.v2.verificationHistory"
+    prs = {pr["key"]: pr for pr in graph["prs"]}
+    findings = {finding["id"]: finding for finding in review}
+    active_outcomes = {"confirmed", "pre-existing", "decision", "inconclusive", "blocked"}
+    outcomes = (*sorted(active_outcomes), "ruled-out", "duplicate")
+    result, seen, active = [], set(), set()
+
+    def commit(value, expected, loc):
+        if not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{4,64}", value):
+            raise ValueError(f"{loc} must be a lowercase commit ID")
+        if not isinstance(expected, str) or not re.fullmatch(r"[a-f0-9]{4,64}", expected) or not (
+            value.startswith(expected) or expected.startswith(value)
+        ):
+            raise ValueError(f"{loc} does not match the pinned PR revision")
+        return value
+
+    # Compare the pinned revisions themselves before comparing candidate
+    # prefixes. A short candidate SHA could otherwise match two divergent
+    # revisions that happen to share its prefix.
+    for key, pr in prs.items():
+        base, tip = revisions[key].split("..")
+        commit(base, pr.get("base"), f"journey.v2.revisions.{key} base")
+        commit(tip, pr.get("tip"), f"journey.v2.revisions.{key} tip")
+
+    for i, row in enumerate(_array(raw, where)):
+        loc = f"{where}[{i}]"
+        fields = "id pr title outcome method evidence head next duplicateOf base comparison"
+        if not isinstance(row, dict) or set(row) - set(fields.split()):
+            raise ValueError(f"{loc} must be an object with only these fields: {fields}")
+        item = _fields(row, loc, "id pr title method evidence head")
+        ident, pr = item["id"], item["pr"]
+        if not _ID.fullmatch(ident) or ident in seen:
+            raise ValueError(f"{loc}.id must be a unique stable finding ID")
+        seen.add(ident)
+        if pr not in prs:
+            raise ValueError(f"{loc}.pr must name a graph PR key")
+        outcome = _choice(row, loc, "outcome", outcomes)
+        item["outcome"] = outcome
+        item["head"] = commit(item["head"], prs[pr].get("tip"), loc + ".head")
+        commit(item["head"], revisions[pr].split("..")[1], loc + ".head")
+        for field in ("next", "duplicateOf", "base", "comparison"):
+            if field in row:
+                item[field] = _text(row[field], f"{loc}.{field}")
+        if outcome in active_outcomes:
+            active.add(ident)
+            finding = findings.get(ident)
+            if not finding or finding["ref"].split(":", 1)[0] != pr:
+                raise ValueError(f"{loc}: active outcome must match a finding ID and its PR")
+            expected_kind = "Decision" if outcome == "decision" else "Risk"
+            if finding["kind"] != expected_kind:
+                raise ValueError(f"{loc}: {outcome} requires a {expected_kind} finding")
+            if outcome in ("blocked", "inconclusive"):
+                if "next" not in item:
+                    raise ValueError(f"{loc}.next is required for {outcome}")
+                linked_plan = any(c.get("findingId") == ident and c.get("status") == "unverified"
+                                  and c.get("verificationPlan") for c in checks)
+                if not finding.get("verificationPlan") and not linked_plan:
+                    raise ValueError(f"{loc}: {outcome} requires a verification plan")
+        elif ident in findings:
+            raise ValueError(f"{loc}: {outcome} must remain history-only")
+        if outcome == "duplicate":
+            if "duplicateOf" not in item or item["duplicateOf"] == ident:
+                raise ValueError(f"{loc}.duplicateOf must name another active finding")
+        elif "duplicateOf" in item:
+            raise ValueError(f"{loc}.duplicateOf is only allowed for duplicate")
+        if ("base" in item) != ("comparison" in item):
+            raise ValueError(f"{loc}: base and comparison must be supplied together")
+        if outcome == "pre-existing" and "base" not in item:
+            raise ValueError(f"{loc}: pre-existing requires base and comparison evidence")
+        if "base" in item:
+            commit(item["base"], prs[pr].get("base"), loc + ".base")
+            commit(item["base"], revisions[pr].split("..")[0], loc + ".base")
+        result.append(item)
+
+    if active != set(findings):
+        raise ValueError(f"{where}: active outcomes must exactly match review finding IDs")
+    for item in result:
+        if item["outcome"] == "duplicate" and item["duplicateOf"] not in active:
+            raise ValueError(f"{where}: duplicateOf must name a canonical active finding")
+    return result
+
+
 def _v2(raw, graph, stories, refs, review):
     """Finite examples and release predicates only. No authored code runs in the viewer."""
     def shape(obj, where, allowed):
@@ -248,7 +332,7 @@ def _v2(raw, graph, stories, refs, review):
         step = index(row.get("step"), len(stories[story]["steps"]), where + ".step")
         return {"story": story, "step": step}
 
-    shape(raw, "journey.v2", "revisions checks cases release assessment reader")
+    shape(raw, "journey.v2", "revisions checks cases release assessment reader verificationHistory")
     keys = {pr["key"] for pr in graph["prs"]}
     revisions = raw.get("revisions")
     if not isinstance(revisions, dict) or set(revisions) != keys:
@@ -258,7 +342,7 @@ def _v2(raw, graph, stories, refs, review):
             raise ValueError(f"journey.v2.revisions.{key} needs base..tip commit IDs from graphs.json")
 
     checks = []
-    for i, row in enumerate(_array(raw.get("checks"), "journey.v2.checks", required=True)):
+    for i, row in enumerate(_array(raw.get("checks"), "journey.v2.checks", required="verificationHistory" not in raw)):
         where = f"journey.v2.checks[{i}]"
         shape(row, where, "story step rule status evidence command before after capture findingId method next expected verificationPlan")
         item = _fields(row, where, "rule evidence")
@@ -313,6 +397,8 @@ def _v2(raw, graph, stories, refs, review):
         cases.append(dict(item, story=story, steps=steps))
 
     result = dict(revisions=revisions, checks=checks, cases=cases)
+    if "verificationHistory" in raw:
+        result["verificationHistory"] = _verification_history(raw["verificationHistory"], graph, revisions, review, checks)
     if "reader" in raw:
         reader = raw["reader"]
         shape(reader, "journey.v2.reader", "relations chapters")
@@ -672,7 +758,10 @@ def _journey(data, graph, refs, stories, review, title, storage_key, mode):
         v2 = _v2(source["v2"], graph, stories, refs, review)
         extras["v2"] = v2
         extras["parts"] = [p["parts"] for p in graph.get("parents", []) if p.get("parts")]
-        extras["outdated"] = [
+        # A ledger already checks both revision components against the graph,
+        # including valid full/short SHA pairs. Keep the legacy comparison for
+        # older embedded reports, whose derived fields must remain stable.
+        extras["outdated"] = [] if "verificationHistory" in v2 else [
             pr["key"] for pr in graph_prs
             if v2["revisions"][pr["key"]] != f"{pr.get('base', '')}..{pr.get('tip', '')}"
         ]

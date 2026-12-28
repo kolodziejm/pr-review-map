@@ -1,5 +1,6 @@
 # Finding guides and verification plans
 
+First [verify each candidate](verification-first.md) and record its outcome.
 For new guided reports in both self and peer review, add `reviewGuide` to each
 review finding. Write for someone deciding what to say to the author. Use a
 specific situation, a ready-to-send question, and an editable comment explaining
@@ -49,9 +50,10 @@ The reader moves from Overview through Understand, Findings and My review.
 Choosing a question or suggested fix includes its editable comment immediately.
 Save for later and Dismiss keep it out of the review. Private notes stay local
 and are excluded from copied review text. My review groups comments by PR and
-file and copies the complete draft on request. Verification prompts can be
-copied for another agent, which should report the tested revision, actual
-result and any blockers. Nothing is posted automatically. The full report
+file and copies the complete draft on request. For a blocked or inconclusive finding, the prompt
+gives another agent the remaining steps and expected result. The agent should
+report the tested revision, actual result and any blockers. Resolved findings
+and their linked checks need no further prompt. Nothing is posted automatically. The full report
 remains available for graph, diff and line-level work. On refresh, recheck
 anchors, evidence and plans against the new revisions before carrying them
 forward. Older manifests may omit these fields.
@@ -81,9 +83,34 @@ readable. Keep the existing top-level finding `context` text for older readers.
 ```
 
 This object goes inside `reviewGuide.context`, alongside its question and request.
-Use the exact UI labels `Normal use`, `Occasional use` or `Edge case` for `usage`.
-Describe plausibility in the user's workflow separately from impact and evidence.
-If frequency is unknown, explain the trigger without claiming a measured rate.
+
+## Keep usage, evidence and impact separate
+
+Use the exact UI labels `Normal use`, `Occasional use` or `Edge case` for
+`usage`. These describe how the triggering situation arises in the workflow.
+Normal use covers an ordinary task. Occasional use covers a less frequent but
+expected action. An edge case needs unusual conditions, timing or recovery.
+Classify the full trigger, including any extra condition, and explain it in
+`trigger`. These are qualitative judgments. Without measurements, avoid
+percentages or claims about how often the issue occurs. If the classification
+is uncertain, say why in the trigger or proof.
+
+Use `evidence` as a short label for the strongest relevant observation.
+In `proof`, name what was inspected or run, the result, the revision if known,
+and what remains unchecked. Code review establishes what the code says.
+A simulation establishes what happened in the simulated inputs. A test of a
+request or helper establishes that boundary only. A browser review of wording
+does not establish owner approval. A passing test that repeats a notification
+does not cover recovery when no second notification arrives.
+
+Keep `impact` specific to the person or system affected. State the consequence
+conditionally when the behavior is unverified. A common action can have a
+low-impact consequence and an unusual recovery can have a high-impact one.
+Set the finding's severity from the consequence and exposure, using evidence
+limits explicitly. Avoid presenting a simulated failure as a confirmed UI,
+saved-data or delivery failure. Claim a regression only when the same
+conditions were checked against both revisions.
+
 Use a short title that names the trigger and consequence. Introduce the product
 model before technical identifiers. Give two to four concrete action/result
 pairs in `example`. Mark hypothetical outcomes as possible. Optional `choices`

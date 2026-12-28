@@ -42,7 +42,7 @@ function readerOverview(){
     ${readerRelations()}
     <div class="routes">${rows}</div>
     ${!next?readerLink('review','Review findings'):''}
-    <footer>${readerIcon('file')}${num(data.files.length,'changed file')} · ${num(findings.length,'finding')}
+    <footer>${readerIcon('file')}${num(data.files.length,'changed file')} · ${num(findings.filter(readerActive).length,'finding')}
       ${readerOpen('checks','Verification')}${readerOpen('review','All changes')}</footer>
   </div>`
 }
@@ -78,7 +78,7 @@ function readerRisk(t){
   if(!t.findingId)return ''
   const index=findings.findIndex(f=>f.id===t.findingId)
   const f=findings[index]
-  if(!f)return ''
+  if(!f||!readerActive(f))return ''
   const risk=f.kind==='Risk'
   const comparison=t.findingComparison
   const intro=[f.context,comparison?'':f.examples?.[0]?.input].filter(Boolean)
@@ -113,8 +113,8 @@ function readerStory(i){
     <p><b>With this change</b> &nbsp;${rich(c.after)}</p></div>`).join('')
   const back=pos?'read/'+chapters[pos-1].story:'overview'
   const next=chapters[pos+1]
-  const nextLabel=next?'Next · '+(stories[next.story].short||stories[next.story].title):findings.length?'Review findings':'Review changes'
-  const nextRoute=next?readerRoute('read/'+next.story):findings.length?readerRoute('review'):'review'
+  const nextLabel=next?'Next · '+(stories[next.story].short||stories[next.story].title):findings.some(readerActive)?'Review findings':readerLedger()?.length?'Verification history':'Review changes'
+  const nextRoute=next?readerRoute('read/'+next.story):findings.some(readerActive)||readerLedger()?.length?readerRoute('review'):'review'
   return `<div class="rm-reading chapters${chapters.length===1?' rm-single':''}">
     ${chapters.length>1?readerStoryRail(i):''}
     <article class="story rm-article">
