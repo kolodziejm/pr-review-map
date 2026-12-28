@@ -28,8 +28,32 @@ const key='review-map:journey:'+(data.mode||'self')+':'+(data.storageKey||prs.ma
 const mapFields=['ratings','fragments','read','decisions','notes','included','edits','manual','alt','walked','fileFingerprints','findingFingerprints','findingMeta','readerVerdicts','readerChapters','readerReviewed','readerHeads','readerCursor','readerItems','readerGuideFingerprints']
 const state={ratings:Object.create(null),fragments:Object.create(null),read:Object.create(null),decisions:Object.create(null),notes:Object.create(null),included:Object.create(null),edits:Object.create(null),manual:Object.create(null),alt:Object.create(null),walked:Object.create(null),fileFingerprints:Object.create(null),findingFingerprints:Object.create(null),findingMeta:Object.create(null),readerVerdicts:Object.create(null),readerChapters:Object.create(null),readerReviewed:Object.create(null),readerHeads:Object.create(null),readerCursor:Object.create(null),readerItems:Object.create(null),readerGuideFingerprints:Object.create(null),staleNotes:[]}
 let stateChanged=false
-function storedRead(k){try{return window.localStorage.getItem(k)}catch{}try{return window.parent!==window?window.parent.localStorage.getItem(k):null}catch{return null}}
-function storedWrite(k,v){try{window.localStorage.setItem(k,v);return true}catch{}try{if(window.parent!==window){window.parent.localStorage.setItem(k,v);return true}}catch{}return false}
+// A served report shares its explicit adapter with the parent page. Offline
+// exports retain the original localStorage behavior.
+function webStore(){
+ try{return window.parent!==window&&window.parent.reviewStore||null}catch{return null}
+}
+function storedRead(k){
+ const store=webStore();if(store)return store.getItem(k)
+ try{return window.localStorage.getItem(k)}catch{}
+ try{return window.parent!==window?window.parent.localStorage.getItem(k):null}catch{return null}
+}
+function storedWrite(k,v){
+ const store=webStore();if(store)return store.setItem(k,v)
+ try{window.localStorage.setItem(k,v);return true}catch{}
+ try{if(window.parent!==window){window.parent.localStorage.setItem(k,v);return true}}catch{}
+ return false
+}
+function webProgress(){
+ if(findings.length){
+  const reviewed=findings.filter(f=>{
+   const item=state.readerItems[f.id]
+   return item&&['added','later','dismissed'].includes(item.status)||!!state.decisions[f.id]||!!state.included[f.id]
+  }).length
+  return {reviewed,total:findings.length,unit:'findings'}
+ }
+ return {reviewed:files.filter(f=>state.read[f.id]).length,total:files.length,unit:'files'}
+}
 try{
  const saved=JSON.parse(storedRead(key)||'null')||{}
  for(const field of mapFields)if(saved[field]&&typeof saved[field]==='object'&&!Array.isArray(saved[field]))for(const [k,v] of Object.entries(saved[field]))state[field][k]=v
@@ -110,7 +134,8 @@ changedPRs.forEach(id=>{delete state.walked[id]})
 if(changedPRs.size)stateChanged=true
 let timer
 function toast(m){if($('#modal').open){let out=$('#modal output');if(!out){out=document.createElement('output');$('.dialogBody').append(out)}out.textContent=m;return}$('#toast').textContent=m;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',2400)}
-function save(){if(!storedWrite(key,JSON.stringify(state)))toast('Storage unavailable. Changes last only until reload.')}
+function save(){const store=webStore();if(store)store.setProgress(webProgress());if(!storedWrite(key,JSON.stringify(state)))toast('Storage unavailable. Changes last only until reload.')}
+if(webStore())webStore().setProgress(webProgress())
 if(stateChanged)save()
 const labels=Object.fromEntries(prs.map(p=>[p.id,p.short||p.name||p.title||String(p.id)]))
 const prLabel=p=>p?.name||('#'+String(p?.id||''))

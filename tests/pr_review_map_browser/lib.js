@@ -56,7 +56,7 @@ async function launch(chrome, workDir, { offline = false } = {}) {
   const args = ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--hide-scrollbars',
     '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1440,900', 'about:blank'];
   if (process.platform === 'linux' && process.getuid && process.getuid() === 0) args.unshift('--no-sandbox');
-  if (offline) args.unshift('--host-resolver-rules=MAP * ~NOTFOUND'); // no host name resolves, so cdnjs fails at once
+  if (offline) args.unshift('--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost'); // keep loopback available
   const proc = spawn(chrome, args, { stdio: 'ignore' });
   live.add(proc);
   proc.once('exit', () => live.delete(proc));

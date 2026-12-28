@@ -1,7 +1,19 @@
 (() => {
-  const block = id => document.getElementById(id).textContent;
-  const host = document.getElementById('scenario-host');
-  const frame = document.getElementById('journey-frame');
+  // Narrative HTML can contain similarly named elements. Only read data from
+  // the inert script blocks emitted by the report assembler.
+  const blocks = {
+    'scenario-data': 'script#scenario-data[type="application/json"]',
+    'diff-data': 'script#diff-data[type="application/json"]',
+    'journey-template': 'script#journey-template[type="application/json"]',
+    'journey-source': 'script#journey-source[type="text/plain"]'
+  };
+  const block = id => {
+    const node = document.querySelector(blocks[id]);
+    if (!node) throw new Error('Missing review data block: ' + id);
+    return node.textContent;
+  };
+  const frame = document.querySelector('iframe#journey-frame');
+  const host = frame.parentElement;
   const classic = document.getElementById('classic-report');
   const back = document.createElement('a');
   back.href = '#guided';
@@ -51,7 +63,15 @@
   // Insert each placeholder once. A diff may itself contain placeholders or HTML.
   const source = block('journey-source');
   const value = JSON.stringify(data).replace(/</g, '\\u003c');
-  frame.addEventListener('load', switchReport, {once:true});
+  frame.addEventListener('load', () => {
+    const store = window.reviewStore;
+    if (store && frame.contentWindow) {
+      const w = frame.contentWindow, route = store.resumeRoute();
+      if (route && !location.hash) w.location.hash = route;
+      w.addEventListener('hashchange', () => store.setRoute(w.location.hash.slice(1)));
+    }
+    switchReport();
+  }, {once:true});
   frame.srcdoc = JSON.parse(block('journey-template')).replace(
     /<\x21--DATA-->|\/\*SCRIPT\*\//g, token => token[0] === '<' ? value : source);
   addEventListener('hashchange', switchReport);

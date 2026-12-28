@@ -525,34 +525,10 @@ def with_scenarios(template: str, values: dict, path: Path, graph: dict, diffs: 
     return template.replace(start, '<div id="classic-report">\n' + start).replace(end, '</div>\n' + end)
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--graph", required=True, type=Path)
-    parser.add_argument("--diffs", required=True, type=Path)
-    parser.add_argument("--narrative", required=True, type=Path)
-    parser.add_argument("--title", required=True)
-    parser.add_argument("--lang", default="en")
-    parser.add_argument("--strings", type=Path, help="JSON object overriding UI strings key by key")
-    parser.add_argument("--storage-key", help="localStorage namespace for read marks and review notes (default: from the title)")
-    parser.add_argument("--target", choices=("artifact", "local"), default="artifact")
-    parser.add_argument("--template", type=Path, default=DEFAULT_TEMPLATE)
-    parser.add_argument("--out", required=True, type=Path)
-    parser.add_argument("--previous", type=Path, help="the previous build's tips and fingerprints (written by refresh.py)")
-    parser.add_argument("--spot-check", type=int, default=attention.SPOT_DEFAULT, metavar="N",
-                        help=f"skim files of the spot-check sample, large changes only (default {attention.SPOT_DEFAULT}, 0 off, at most {attention.SPOT_MAX})")
-    parser.add_argument("--screens", type=Path, help="screens.json: before/after screenshots to show in the brief (only when the user asked for them)")
-    parser.add_argument("--scenarios", type=Path, help="scenarios.json: English scenario walkthroughs and review decisions")
-    parser.add_argument("--mode", choices=manifest.MODES, default="self",
-                        help="self: your own change, decisions are yours to pick; review: a colleague's change, decisions are the author's choices "
-                             "to agree or disagree with (default self)")
-    parser.add_argument("--context", action="append", default=[], metavar="KEY=PATH",
-                        help="review mode: a PR's context (pr_context.py: its text, CI checks, review threads); repeatable, one per PR")
-    parser.add_argument("--since-review", type=Path, help="since-review.json (written by refresh.py): the commits and files since your last posted review")
-    parser.add_argument("--no-manifest", action="store_true", help="do not record this run in review-map.json")
-    args = parser.parse_args()
-
+def render(args):
+    """Render validated source inputs to HTML without writing the page or a manifest."""
     if not 0 <= args.spot_check <= attention.SPOT_MAX:
-        parser.error(f"--spot-check must be from 0 to {attention.SPOT_MAX}")
+        raise ValueError(f"--spot-check must be from 0 to {attention.SPOT_MAX}")
     graph = json.loads(args.graph.read_text(encoding="utf-8"))
     diffs = json.loads(args.diffs.read_text(encoding="utf-8"))
     check_graph(graph, diffs)
@@ -616,7 +592,7 @@ def main() -> int:
     if args.target == "local":
         doc_start = f'<!doctype html>\n<html lang="{lang_attr}">\n<meta charset="utf-8">\n'
         head_meta = '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        doc_end = (MERMAID_LOCAL if 'class="mermaid"' in narrative else "") + "</html>\n"
+        doc_end = (MERMAID_LOCAL if 'class="mermaid"' in narrative and not getattr(args, "offline", False) else "") + "</html>\n"
     else:
         doc_start = ""
         head_meta = '<meta name="claude:viewport-fit-sides" content="cover">'
@@ -650,11 +626,54 @@ def main() -> int:
         return values[name]
 
     template = args.template.read_text(encoding="utf-8")
+    if getattr(args, "offline", False):
+        # The local library uses the shipped highlighter and never loads language
+        # modules or diagrams from a remote host.
+        vendor = (HERE.parent / "assets/journey/vendor/highlight.min.js").read_text(encoding="utf-8")
+        vendor = re.sub(r"</script", r"<\\/script", vendor, flags=re.IGNORECASE)
+        vendor = vendor.replace("<!--", r"\x3c!--")
+        remote = '<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>'
+        if remote not in template:
+            raise ValueError("Offline viewer is missing the highlighter placeholder")
+        template = template.replace(remote, "<script>" + vendor + "</script>")
+        template = re.sub(r"function hlLoad\(l\)\{.*?\n  \}", "function hlLoad(l){}", template, count=1, flags=re.DOTALL)
     if args.screens and "{{SCREENS_BLOCK}}" not in template:
         raise SystemExit(f"--screens needs a template with a {{{{SCREENS_BLOCK}}}} placeholder; {args.template} has none")
     if args.scenarios:
         template = with_scenarios(template, values, args.scenarios, graph, diffs, config)
     page = PLACEHOLDER.sub(fill, template)
+    return page, recorded, storage_key, here
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--graph", required=True, type=Path)
+    parser.add_argument("--diffs", required=True, type=Path)
+    parser.add_argument("--narrative", required=True, type=Path)
+    parser.add_argument("--title", required=True)
+    parser.add_argument("--lang", default="en")
+    parser.add_argument("--strings", type=Path, help="JSON object overriding UI strings key by key")
+    parser.add_argument("--storage-key", help="localStorage namespace for read marks and review notes (default: from the title)")
+    parser.add_argument("--target", choices=("artifact", "local"), default="artifact")
+    parser.add_argument("--template", type=Path, default=DEFAULT_TEMPLATE)
+    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--previous", type=Path, help="the previous build's tips and fingerprints (written by refresh.py)")
+    parser.add_argument("--spot-check", type=int, default=attention.SPOT_DEFAULT, metavar="N",
+                        help=f"skim files of the spot-check sample, large changes only (default {attention.SPOT_DEFAULT}, 0 off, at most {attention.SPOT_MAX})")
+    parser.add_argument("--screens", type=Path, help="screens.json: before/after screenshots to show in the brief (only when the user asked for them)")
+    parser.add_argument("--scenarios", type=Path, help="scenarios.json: English scenario walkthroughs and review decisions")
+    parser.add_argument("--mode", choices=manifest.MODES, default="self",
+                        help="self: your own change, decisions are yours to pick; review: a colleague's change, decisions are the author's choices "
+                             "to agree or disagree with (default self)")
+    parser.add_argument("--context", action="append", default=[], metavar="KEY=PATH",
+                        help="review mode: a PR's context (pr_context.py: its text, CI checks, review threads); repeatable, one per PR")
+    parser.add_argument("--since-review", type=Path, help="since-review.json (written by refresh.py): the commits and files since your last posted review")
+    parser.add_argument("--no-manifest", action="store_true", help="do not record this run in review-map.json")
+    args = parser.parse_args()
+
+    if not 0 <= args.spot_check <= attention.SPOT_MAX:
+        parser.error(f"--spot-check must be from 0 to {attention.SPOT_MAX}")
+    page, recorded, storage_key, here = render(args)
     args.out.write_text(page, encoding="utf-8")
     if not args.no_manifest:
         manifest.record(here, "assemble", {

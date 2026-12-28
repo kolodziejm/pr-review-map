@@ -2,26 +2,58 @@
 
 ## Start here
 
-The app builds a portable HTML review map from pinned repository changes and
-an authored scenario file. Use it for one pull request, a branch, or a stack
-across repositories. The guided reader opens on Overview and includes
-Understand, Findings and My review. Full report retains the detailed graph,
-brief, notes and review controls.
+The app stores source bundles in a local SQLite library and renders the
+interactive review on demand. Use it for one pull request, a branch, or a stack
+across repositories. The guided reader includes Overview, Understand, Findings
+and My review. Full report retains the detailed graph, brief, notes and controls.
 
-Set the app root to the installed directory before using the commands below.
+Set the app root before using the authoring commands below.
 
 ```bash
 MAP="$(pr-review-map root)"
-# Alternatively, if using the host wrapper
-# MAP="$(python3 /absolute/path/to/wrapper/scripts/map.py root)"
+# Alternatively, use the absolute path to this checkout.
 ```
 
-The commands use Python 3, Git and Node for validation. Install the app where
-the host can read it and grant read access to each repository. Network access
-may be needed to fetch branches, read GitHub context or load the full report's
-CDN assets. The guided view bundles its highlighting. Local browser storage
-holds drafts and read marks, and does not sync across computers. Keep reports
-and copied text within the repositories' approved sharing boundaries.
+## Local library
+
+After authoring the raw inputs in a private working directory, import them with
+`pr-review-map open "$SCRATCH" --no-open`. This starts or reuses the local
+server at 127.0.0.1 and prints the report URL. Omit `--no-open` to launch a
+browser. `pr-review-map open` opens the library, and `pr-review-map open ID`
+resumes a report. Directory imports look for `graphs.json` or `graph.json`,
+`diffs.json`, `narrative.html`, and optionally `scenarios.json`. Standard
+optional files include `strings.json`, `screens.json`, `context-KEY.json`,
+`since-review.json` and `previous.json` when present.
+
+Pass explicit paths to override discovery. The authoring inputs remain on disk
+only as long as you choose to retain them. For example
+
+```bash
+pr-review-map open --graph "$SCRATCH/graphs.json" --diffs "$SCRATCH/diffs.json" \
+  --narrative "$SCRATCH/narrative.html" --scenarios "$SCRATCH/scenarios.json" \
+  --title "Checkout review" --mode review --context "A=$SCRATCH/context-A.json" --no-open
+pr-review-map list --json
+pr-review-map export ID --out "$SCRATCH/review.html"
+pr-review-map status
+pr-review-map stop
+```
+
+The local SQLite library stores source bundles, review drafts, notes and
+progress. Opening an identical bundle resumes the existing review. Changed
+inputs create a distinct snapshot. Data does not sync across machines.
+Export creates a clean offline snapshot of the source report and excludes
+private drafts and notes. My review copies selected comments separately.
+Library data defaults to `$XDG_DATA_HOME/pr-review-map/library` when
+`XDG_DATA_HOME` is set, or `~/.local/share/pr-review-map/library` otherwise.
+Set `PR_REVIEW_MAP_HOME` to override it. There is no remote synchronization or
+HTML import. Rebuild from raw source inputs to migrate an older report.
+
+Use Python 3 and Git for authoring. Node.js is needed for HTML validation and
+browser tests. Network access may be needed for fetching branches or explicitly
+reading GitHub context. Library views and exports use bundled highlighting and
+do not load CDN assets. Mermaid diagrams remain readable as source in offline
+views. Legacy local HTML assembly may load CDN assets. Keep reports and copied
+text within the repositories' approved sharing boundaries.
 
 Lead with behavior. For every new single PR or stack with changed lines, author
 `journey.prs` and `journey.v2` per `references/scenarios.md`, `references/reader.md`, `references/decision-guide.md` and `references/assessment.md`.
@@ -46,7 +78,7 @@ and rules: `references/narrative.md`).
    closes). **Verdicts** end the review: a risk (`id="risk-N"`) takes OK, Needs fix, or Question (overlay keys
    `o`, `n`, `?`; a `details.risk-fixes` of fixes: OK, one fix, or Question); a decision card (`dec-N`)
    takes one of its `data-option`s or Question in `self`, Agree, Disagree, or Question in `review` (the
-   author's option is `data-chosen`); kept in localStorage by id. One generated progress line tops the brief
+   author's option is `data-chosen`); kept by id in the local library, or in browser storage for legacy HTML. One generated progress line tops the brief
    ("Risks 5/7 · Decisions 3/5", then "Ready for review" or "Not ready:" in `self`; "Approve", "Comment:",
    or "Request changes:" in `review`; counts jump to the item), beside "Copy fix brief" (what needs a fix,
    the chosen options, the notes, as Markdown) and "Copy PR description" (the brief as a PR body); in
@@ -189,54 +221,42 @@ progress line, merge order, tips, file counts, or +/−: assemble.py generates t
 code at the tip (config semantics, defaults, status codes, flag behavior, deploy order); if you cannot verify
 it, say so or leave it out. Use `file:line` references, not code dumps.
 
-### 6. Assemble and validate
+### 6. Open the local review
+
+Keep the raw inputs in the private working directory and import them into the
+local library. The app validates the inputs and renders the report on demand.
 
 ```bash
-python3 $MAP/scripts/assemble.py --graph $SCRATCH/graphs.json --diffs $SCRATCH/diffs.json \
-  --narrative $SCRATCH/narrative.html --title "<page title>" --lang en [--mode review] [--context KEY=PATH] \
-  --scenarios $SCRATCH/scenarios.json [--strings $SCRATCH/strings.json] [--spot-check N] \
-  [--screens $SCRATCH/screens.json] --target local --out $SCRATCH/review.html
-python3 $MAP/scripts/validate.py $SCRATCH/review.html
+pr-review-map open "$SCRATCH" --title "<page title>" --mode self --no-open
 ```
 
-Read marks (by PR and file path), review notes, and verdicts live in localStorage under
-`--storage-key` (default: derived from the title); keep it unchanged when you
-regenerate so they survive. Keep `graphs.json` and `diffs.json` in `$SCRATCH`:
-build_graph, gen_diffs, and assemble record their inputs (and the resolved
-storage key) in `$SCRATCH/review-map.json` for step 7.
-`assemble.py` fills the template, builds the table of contents, the progress line, the
-budget, and the merge order, colours each PR, and embeds the data as `<script
-type="application/json">` blocks (`</` and `<!--` escaped, still valid JSON). Never
-hand-insert JSON into the page.
+For a colleague's PR, use `--mode review` and add
+`--context "A=$SCRATCH/context-A.json"` for each available PR context. Give the
+user the printed URL. Omit `--no-open` if they want the browser launched.
+Keep the storage key stable when importing revisions. An identical bundle
+resumes the existing review. Changed inputs create a distinct snapshot.
+Drafts, notes and progress live in the local SQLite library.
 
-`validate.py` compiles every inline script in node, parses every data block, checks
-markup balance, the CDN allowlist (cdnjs), leftover placeholders, and graph/diff
-consistency (attention values, focus ranges). Do not publish until it prints `OK`;
-a warning (no brief, a node without a diff, a focus outside its diff) is worth fixing.
+### 7. Refresh or export
 
-### 7. Publish
+When branches move, fetch first and rebuild the graph and diffs from the pinned
+new ranges. Recheck the scenarios, claims, evidence and anchors against the new
+commits. Update the narrative, then open the source directory again to import
+the updated snapshot. Preserve the earlier review for comparison.
 
-- **Optional host Artifact integration** (when available): call its quickstart with intent `other` first and
-  follow the page contract it returns. `--target artifact` output already starts with `<title>`
-  and leaves `<pre class="mermaid">` to the host renderer. Publish `review.html`, give the link.
-- **Local HTML**: assemble with `--target local` (a full document that loads mermaid from
-  cdnjs), validate it, and give the user the absolute file path.
+Only when the user requests a portable HTML file, use
+`pr-review-map export ID --out FILE.html`. This produces a clean offline
+snapshot without private drafts or notes. My review copies selected comments
+separately. For an explicitly requested legacy HTML workflow, use
+`scripts/assemble.py` followed by `scripts/validate.py`. Legacy
+`--target local` pages may load CDN assets. The optional host Artifact workflow
+uses `--target artifact` and the host's page contract.
 
-When a branch moves, fetch, then run `python3 $MAP/scripts/refresh.py $SCRATCH`.
-It replays steps 3 (same overlay), 4, and 6 from `review-map.json`, resolves branch names to
-their current tips (read-only, prints old → new per PR), and builds the page against the
-previous version (`previous.json`): changed-file banner and badges, read marks of changed
-files cleared, notes moved or flagged; it fetches each PR context again (CI, threads) and,
-after a posted review, shows what changed since it. It never edits the narrative (verdicts,
-kept by id, survive); the budget, merge order, and spot-check come from the new `graphs.json`,
-and it warns where the narrative still shows an old tip. Tour steps follow their code (moved, or stale: whole file); `focus`
-ranges do not, so a changed file that has them is warned about. Parts survive: new
-commits become a new part, a rebase is remapped by patch-id or subject, and it stops
-when that fails. Before updating v2 `revisions`, recheck cases and rules against the new base
-and tip, repeat the assessment, replacing old results with new evidence or marking them unverified.
-Update the narrative lines and claims the new commits change, run
-`refresh.py $SCRATCH --assemble-only`, and republish. Run it only on a manifest your own runs
-wrote: it refuses keys, repositories, and ranges git could read as options and writes only inside `$SCRATCH`.
+Legacy manifests can be refreshed with
+`python3 "$MAP/scripts/refresh.py" "$SCRATCH"`. Run it only on a manifest
+created by your own runs. It rebuilds the legacy HTML and replays its recorded
+inputs. Recheck narrative claims and v2 evidence before updating revisions.
+The script stops on unsafe ranges and writes within the working directory.
 
 ## Rules
 
@@ -248,7 +268,7 @@ wrote: it refuses keys, repositories, and ranges git could read as options and w
   per-file explanations in the graph `note` fields.
 - Every edge must come from the code (resolved import, binding, call site), never from
   naming similarity alone, except test → subject.
-- Keep diffs in the page (`diffs.json`), never link out; the page is self-contained apart from cdnjs.
+- Keep diffs in `diffs.json` so the local library can render them without fetching code.
 - Report only what was verified. A suite that was not run is "not run"; a config value whose meaning you
   did not read is not described.
 - Offer the map when you finish a change that spans several PRs; build it only when the user wants it.

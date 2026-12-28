@@ -4,39 +4,50 @@ Turn a pull request, branch or stack into an interactive HTML report. Start with
 the intent of each change, work through examples, inspect the real diffs and
 copy one set of review comments grouped by pull request and file.
 
-The generator runs locally. A person or a coding agent writes the explanation,
-examples and evidence. The reader runs in your browser and needs no account
-or hosted review service.
+The app runs locally. A person or a coding agent writes the explanation,
+examples and evidence. A SQLite library keeps source bundles, review drafts, notes and progress on
+this computer.
 
 ## Try it locally
 
-Use Python 3.11 or newer, Git and Node.js. The Python runtime uses the standard
-library. The browser test suite uses Node.js 22 or newer and Chrome or Chromium.
+Use Python 3.11 or newer and Git. The browser test suite uses Node.js 22 or
+newer and Chrome or Chromium.
 
 ```sh
 git clone https://github.com/kolodziejm/pr-review-map.git
 cd pr-review-map
 ./bin/pr-review-map doctor
 python3 examples/demo.py example.review.html
+./bin/pr-review-map open
 ```
 
-Open `example.review.html` in your browser. The example uses synthetic data.
-For your own review, follow the [authoring guide](GUIDE.md). Start in a separate
-working directory for the project you are reviewing. Add this checkout's `bin`
-to your PATH or use the absolute path to the command.
+The example generator produces a synthetic HTML snapshot and refuses to
+overwrite an existing file. Open that file directly to try the reader. To add
+a report to the local library, use its raw source directory or explicit inputs.
 
 ```sh
-pr-review-map --help
-pr-review-map root
-pr-review-map guide
-pr-review-map build-graph --help
-pr-review-map assemble --help
-pr-review-map validate /path/to/review.html
+pr-review-map open /path/to/review-inputs
+pr-review-map open /path/to/review-inputs --no-open
+pr-review-map open --graph /path/to/graphs.json --diffs /path/to/diffs.json \
+  --narrative /path/to/narrative.html --scenarios /path/to/scenarios.json \
+  --title "Checkout review" --mode review --no-open
+pr-review-map list --json
+pr-review-map open REPORT_ID
+pr-review-map export REPORT_ID --out review.html
+pr-review-map status
+pr-review-map stop
 ```
 
-Use `assemble --target local` for a file you can open directly. Preserve the
-inputs in the project's private workspace if you want to refresh it later.
-Each HTML file contains a snapshot of the reader at the time of generation.
+Add this checkout's `bin` to your PATH or use the absolute path to the command.
+`open` starts or reuses the loopback server and opens the browser. With
+`--no-open` it prints the URL without launching a browser, which is useful
+for agents. The library stores source data under
+`${XDG_DATA_HOME:-~/.local/share}/pr-review-map/library`. Set
+`PR_REVIEW_MAP_HOME` to choose another local directory.
+
+For authoring, optional inputs and the legacy standalone commands, follow the
+[authoring guide](GUIDE.md). Import raw inputs rather than an old HTML report.
+The app has no remote synchronization.
 
 ## Read a report
 
@@ -60,12 +71,14 @@ pins a release for Codex, Claude Code, OpenCode, Antigravity, Pi and OMP.
 The same user can share a single installation across harnesses. The app
 can also be run directly without installing any agent configuration.
 
-Use the same release on each computer. Review drafts live in local browser
-storage when available. They do not sync across machines, browsers or profiles.
-Treat the report, screenshots, manifests and copied notes as source material.
-Keep them within the project’s approved environment. The guided reader bundles
-its syntax highlighter. Some full-report diagrams and language highlighting
-may load libraries from a CDN. GitHub context and posting use the GitHub CLI.
+Use the same release on each computer. Library entries, drafts and progress
+do not sync across machines. Identical bundles reopen the existing review.
+Changed inputs create a distinct snapshot. Treat the report,
+screenshots, manifests and copied notes as source material. Keep them within
+the project’s approved environment. Library views and exported snapshots use
+bundled highlighting and make no CDN requests. Mermaid source is visible in
+offline full reports. Legacy `assemble --target local` pages may load CDN
+assets. GitHub context and posting use the GitHub CLI when explicitly invoked.
 Copying a review does not publish it. Preview any authorized publication with
 `post-review --dry-run` and confirm the exact payload before submitting it.
 

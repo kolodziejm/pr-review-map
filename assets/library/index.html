@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Review map · Local library</title>
+  <link rel="stylesheet" href="/assets/library/library.css">
+  <script src="/assets/library/library.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to library</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/" aria-label="Review map library">
+        <svg class="brand-mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 1 11 5.7L12 12.5 1 6.7 12 1Zm-9.2 9.1L12 15l9.2-4.9L23 11l-11 5.9L1 11l1.8-.9Zm0 4.5L12 19.5l9.2-4.9 1.8.9-11 6-11-6 1.8-.9Z"/></svg>
+        <span>Review map</span>
+      </a>
+      <span class="top-divider" aria-hidden="true"></span>
+      <span class="top-label">Local library</span>
+      <button id="theme-toggle" class="icon-button" type="button" aria-label="Switch color theme" title="Switch color theme"></button>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow"><span class="local-dot"></span> Local workspace</div>
+        <h1>Review library</h1>
+        <p>Pick up a review or open a report saved on this computer.</p>
+      </div>
+    </div>
+    <div id="library-content" aria-live="polite">
+      <p class="loading">Loading your library…</p>
+    </div>
+    <noscript><p>JavaScript is required to browse the local review library.</p></noscript>
+  </main>
+  <footer class="page-footer"><span>Review map</span><span>Stored locally on this computer</span></footer>
+</body>
+</html>

@@ -16,3 +16,7 @@ scenarios.json
 graphs.json
 diffs.json
 narrative.html
+
+*.sqlite3*
+server.json
+startup.lock

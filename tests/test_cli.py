@@ -22,7 +22,7 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(self.run_cli("--version").stdout.strip(), "pr-review-map " + version)
 
     def test_dispatch_and_rejection(self):
-        for command in ("assemble", "validate", "refresh", "gen-diffs", "build-graph",
+        for command in ("open", "list", "export", "status", "stop", "assemble", "validate", "refresh", "gen-diffs", "build-graph",
                         "chunks", "screens", "pr-context", "review-tools", "post-review"):
             with self.subTest(command=command):
                 result = self.run_cli(command, "--help")

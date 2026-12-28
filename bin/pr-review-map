@@ -9,6 +9,14 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
 
+LIBRARY = {
+    "open": "Open the local library, resume a review or import its source directory",
+    "list": "List local review IDs and progress",
+    "export": "Export a standalone HTML copy without local drafts",
+    "status": "Show the local server URL",
+    "stop": "Stop the local server",
+}
+
 COMMANDS = {
     "gen-diffs": "Collect the changes for a branch or pull request",
     "pr-context": "Read pull request details for a peer review",
@@ -32,6 +40,7 @@ def main():
             "root": "Print the installation directory",
             "guide": "Print the authoring guide",
             "doctor": "Check local dependencies without network access",
+            **LIBRARY,
             **COMMANDS,
         }.items()) + "\n\nUse pr-review-map COMMAND --help for a command's options.",
     )
@@ -43,6 +52,9 @@ def main():
     if not command:
         parser.print_help()
         return 0
+    if command in LIBRARY:
+        script = ROOT / "scripts" / "library.py"
+        os.execv(sys.executable, [sys.executable, "-B", str(script), command, *options.args])
     if command in COMMANDS:
         script = ROOT / "scripts" / (command.replace("-", "_") + ".py")
         os.execv(sys.executable, [sys.executable, "-B", str(script), *options.args])
@@ -56,6 +68,8 @@ def main():
         print(f"pr-review-map {VERSION} at {ROOT}")
         print(f"Python {sys.version.split()[0]} at {sys.executable}")
         missing = []
+        import sqlite3
+        print(f"SQLite {sqlite3.sqlite_version}")
         if sys.version_info < (3, 11):
             missing.append("Python 3.11+")
         for tool in ("git", "node"):
@@ -64,7 +78,7 @@ def main():
                 print(f"{tool} at {path}")
             else:
                 missing.append(tool)
-        for asset in ("GUIDE.md", "assets/viewer.html", "assets/journey/template.html",
+        for asset in ("GUIDE.md", "assets/library/index.html", "scripts/library.py", "assets/viewer.html", "assets/journey/template.html",
                       "references/decision-guide.md", "scripts/assemble.py", "scripts/validate.py"):
             if not (ROOT / asset).is_file():
                 missing.append(asset)
