@@ -157,6 +157,10 @@ and fan out one change map per part. Details: `references/chunks.md`.
 After pinning, prepare the independent review packet in `references/assessment.md`.
 Start a separate reviewer in a fresh context with only owner requirements and raw
 diffs. If unavailable, record the reason. Keep this pass separate from change maps.
+Make the first independent review comprehensive. For correction rounds, follow
+the incremental scope, read-only and final-report rules in
+`references/assessment.md` and `references/verification-first.md`; preserve
+standalone review and explicitly requested full review or scoped fresh recheck.
 
 ### 2. Fan out change maps (parallel, read-only)
 
@@ -199,11 +203,15 @@ Fix every "mapped to no node" file in the overlay rather than dropping `--strict
 ### 5. Verify candidates, then write the narrative
 
 Follow [Verify candidates before review](references/verification-first.md)
-for every guided review, including small changes. After the independent pass,
-save a private `verification-tasks.json` listing all candidate IDs and PR keys.
-Run safe, focused checks before presenting any findings. Delegate independent
-verification in parallel where supported. Try to disprove each claim on the
-pinned head. Compare with the base to establish whether a change introduced it.
+for every guided review, including small changes. After the first independent
+pass, save a private `verification-tasks.json` listing all candidate IDs and PR
+keys. Run safe, focused checks before presenting any findings. Delegate
+independent verification in parallel where supported. Try to disprove each claim
+on the pinned head. Compare with the base to establish whether a change
+introduced it. On correction rounds, recheck incrementally as described there,
+keeping every ID including exclusions covered. Reuse earlier evidence only under
+the [reuse rule](references/verification-first.md#reuse-on-a-corrected-revision);
+otherwise run a fresh check. Never just relabel old results.
 
 Write one outcome per candidate to `journey.v2.verificationHistory`.
 Exclude disproved and duplicate claims from the active review and narrative.
@@ -229,7 +237,7 @@ A helper simulation does not establish a saved UI result or a regression.
 Use trusted probes when authorized. Never run untrusted code.
 Separate illustrations from observations and label gaps unverified.
 Show meaningful responsibilities in **How it fits**. Add `journey.peer` for a colleague. Group stories by actual behavior. Link steps to changed lines and tests to subjects.
-Give each finding a review guide and concrete verification plan per `references/decision-guide.md`. On refresh keep IDs stable and recheck claims, examples and anchors.
+Give each finding a review guide and concrete verification plan per `references/decision-guide.md`. On correction rounds and refresh, keep IDs stable and current anchors, and update affected claims, examples and blocker next steps.
 
 Write `$SCRATCH/narrative.html` following `references/narrative.md`: the title header, the brief, the single
 `<!-- review-map:graph -->` line, then the relevant diagrams, the bullets per PR, and "Before merging" (a small
@@ -267,9 +275,10 @@ to prepare fresh inputs without including the user's drafts. Opening an ID
 only resumes that snapshot.
 
 When branches move, fetch first and rebuild the graph and diffs from the pinned
-new ranges. Recheck the scenarios, claims, evidence and anchors against the new
-commits. Update the narrative, then open the source directory again to import
-the updated snapshot. Preserve the earlier review for comparison.
+new ranges. Follow the incremental correction and [reuse
+rule](references/verification-first.md#reuse-on-a-corrected-revision) for the
+affected anchors, evidence and narrative claims, then open the source directory
+again to import the updated snapshot. Preserve the earlier review for comparison.
 
 Only when the user requests a portable HTML file, use
 `pr-review-map export ID --out FILE.html`. This produces a clean offline
@@ -282,8 +291,9 @@ uses `--target artifact` and the host's page contract.
 Legacy manifests can be refreshed with
 `python3 "$MAP/scripts/refresh.py" "$SCRATCH"`. Run it only on a manifest
 created by your own runs. It rebuilds the legacy HTML and replays its recorded
-inputs. Recheck narrative claims and v2 evidence before updating revisions.
-The script stops on unsafe ranges and writes within the working directory.
+inputs. Recheck affected narrative claims and v2 evidence before updating
+revisions, following the correction rules above. The script stops on unsafe
+ranges and writes within the working directory.
 
 ## Rules
 

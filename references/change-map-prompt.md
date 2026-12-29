@@ -147,6 +147,9 @@ Rules:
 
 ## What the orchestrator does with the maps
 
+- Correction rounds: reuse unchanged maps and revise only sections affected by
+  changed commits, regressions, affected/new findings and moved anchors. Do not
+  regenerate or reset unaffected maps automatically.
 - Narrative bullets: the "Changes" section, rewritten per the rules in
   `references/narrative.md` (one bullet per change, two levels, "Behaviour change:",
   concrete values). The header (tip SHA, file counts, +/-) is generated from

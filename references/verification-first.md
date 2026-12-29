@@ -1,8 +1,19 @@
 # Verify candidates before review
 
-Run this pass for every new or refreshed guided map in both review modes. The
-agent runs the checks as part of creating the map. The app validates and
-displays the results. Opening an existing report never executes a test.
+Run one comprehensive independent review and verification pass for a new guided
+map or an explicit full review, in both review modes. After implementation,
+correction rounds are incremental: re-review and recheck only changed behavior,
+regressions, affected findings and new findings. Do not automatically repeat the
+full review or reset unrelated findings. A full review reruns the comprehensive
+review; an explicit fresh recheck requires fresh checks for the candidates in its
+requested scope. The agent runs the checks; the app validates and displays the
+results. Opening an existing report never executes a test. Keep review and
+verification read-only, and batch findings before returning them to implementers.
+
+When review, implementation and verification are combined, private raw diff
+evidence may be collected beforehand, but build the final report once on a
+stable revision after implementation and validation. Preserve the standalone
+review workflow unchanged.
 
 ## Collect candidates
 
@@ -19,8 +30,13 @@ input directory. This is the minimal format for two candidates.
 ```
 
 For a recheck, use the generated file as the starting list. Append any new
-candidates. Preserve the original IDs and PR keys. The importer checks coverage
-against this list before saving. Keep it separate from the report and Git.
+candidates. Preserve the original IDs and PR keys, including exclusions. The
+importer checks coverage against this list before saving. Keep it separate from
+the report and Git.
+
+Correction rounds still require current findings, current diff anchors, concrete
+next steps for blocked or inconclusive findings, and independent check evidence.
+Never relabel a self-check as independent.
 
 ## Try to disprove each claim
 
@@ -29,10 +45,13 @@ against this list before saving. Keep it separate from the report and Git.
    including callers, validation and tests. Verify the source of the expectation.
 2. Where supported, assign each candidate to a fresh verifier, independent of
    its author where possible. Pass only the pinned range, relevant requirements,
-   location, trigger, data and expected outcome. With several candidates run
-   bounded parallel batches in separate temporary directories. Test shared
-   prerequisites once. Avoid concurrent edits to report inputs. If delegation
-   is unavailable, perform the same checks sequentially yourself.
+   location, trigger, data and expected outcome. After the initial blind review,
+   a verifier checking whether earlier evidence still applies may also receive
+   the prior method, evidence and revision as untrusted context; never pass prior
+   verdicts to the initial reviewer. With several candidates run bounded parallel
+   batches in separate temporary directories. Test shared prerequisites once.
+   Avoid concurrent edits to report inputs. If delegation is unavailable,
+   perform the same checks sequentially yourself.
 3. Use the smallest safe check that exercises the claimed behavior. Inspect
    existing evidence first. Prefer a focused test, then a targeted local
    reproduction at the boundary that matters. For a persistence claim, exercise
@@ -108,6 +127,47 @@ assertion. Preserve passing and unverified checks and any valid observations.
 When no issues survive, use `review: []`. Retain the history even if every
 candidate was excluded. An empty history means there were no candidates.
 
+### Reuse on a corrected revision
+
+Reuse earlier check evidence only when an independent verifier confirms it still
+applies on the current pins. After the initial blind review, give that verifier
+the prior method, evidence and revision as untrusted context for this validity
+check, never prior verdicts. Record all four details in the existing `method` and
+`evidence` fields; the strict schema accepts no extra fields:
+
+1. the prior revision that was checked;
+2. the dependency and scope covered, and why they are unchanged;
+3. the checked delta on the current head;
+4. the specific reason the earlier result still applies.
+
+Require a fresh check for uncertainty, unverified prior proof, stale assumptions
+or evidence, changed dependencies, or an explicit fresh recheck covering that
+candidate. Never
+reuse evidence by just replacing the `head` with a new pin. Every candidate ID,
+including ruled-out and duplicate exclusions, remains covered in
+`verificationHistory`.
+
+A correction moves PR `A` to `b41d0c0d`. One finding's path is unchanged and one
+depends on a changed request file. These rows record the difference in their
+existing `method` and `evidence` fields:
+
+```json
+[
+  {
+    "id": "lost-order", "pr": "A", "title": "Sorting resets on reload",
+    "head": "b41d0c0d", "outcome": "confirmed",
+    "method": "Browser test reused from revision d0c0ffee (list store and reload scope unchanged)",
+    "evidence": "On d0c0ffee, selecting newest first and reloading reopened oldest first. Current-head delta d0c0ffee..b41d0c0d changes only src/save-request.ts, outside src/sort-store.ts and the reload path; dependency and scope are unchanged, so the prior browser result still applies to b41d0c0d."
+  },
+  {
+    "id": "save-order", "pr": "A", "title": "Save request drops the selected order",
+    "head": "b41d0c0d", "outcome": "confirmed",
+    "method": "Request trace on b41d0c0d (fresh check)",
+    "evidence": "A fresh trace was required because d0c0ffee..b41d0c0d changed src/save-request.ts, the dependency exercised by this finding. The b41d0c0d request still omits the order field: expected newest first, observed default order. Prior evidence from d0c0ffee was not reused."
+  }
+]
+```
+
 ## Recheck an existing guided review
 
 ```sh
@@ -118,11 +178,17 @@ pr-review-map recheck "$ID" --out "$SCRATCH"
 
 The command creates a new private directory with source inputs and a worklist
 of prior findings and earlier exclusions. It omits private drafts, decisions
-and notes. Treat `priorHistory` as previous evidence only. Revisit earlier
-exclusions and record the current outcome for each ID. Use the original PR keys and verify the requested
-revisions. For a refresh, fetch and repin current heads, rebuild stale inputs
-and recheck all claims. Preserve the original mode and any custom `--spot-check`
-from the worklist settings.
+and notes. Treat `priorHistory` as previous evidence only, never as current
+conclusions. Revisit every earlier exclusion and every current finding, keep the
+original PR keys, and record the current outcome for each ID on the requested
+revisions. Do not reset unrelated findings automatically.
+
+For a correction or refresh, fetch and repin current heads, rebuild stale inputs,
+then scope the recheck to the delta as above. Reuse earlier evidence only under
+[the reuse rule](#reuse-on-a-corrected-revision); otherwise run fresh checks. An
+explicit fresh recheck requires fresh checks for the candidates in its requested
+scope. Preserve the original mode and any custom `--spot-check` from the worklist
+settings.
 
 After completing the pass, import the entire directory.
 

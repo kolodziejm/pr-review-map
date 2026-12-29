@@ -53,6 +53,26 @@ class HistoryTests(unittest.TestCase):
         self.history[0]["head"] = "abcdef1"
         self.assertEqual(self.validate(), self.history)
 
+    def test_incremental_recheck_reuse_and_fresh_rows_stay_on_current_pin(self):
+        """This test protects correction rechecks: an unaffected finding can reuse earlier evidence only when method/evidence records the prior revision, dependency/scope, checked current-head delta and reason on the current head; an affected finding records a fresh check; stale heads and missing fields are rejected."""
+        history = copy.deepcopy(self.history)
+        history[0].update(
+            method="Browser test reused from revision 0123abcd (sort store and reload path unchanged)",
+            evidence="On 0123abcd selecting newest first and reloading reopened oldest first. Current-head delta 0123abcd..abcdef12 changes only src/save-request.ts, outside the sort store and reload path; dependency and scope are unchanged, so the prior result still applies to abcdef12.",
+        )
+        history[4].update(
+            method="Fresh browser test on abcdef12 after the save request dependency changed",
+            evidence="Traced src/save-request.ts at abcdef12 after that dependency changed: the selected order field is still omitted, unlike the pinned base. Prior evidence was not reused.",
+        )
+        self.assertEqual(self.validate(history), history)
+        history[0]["head"] = "0123abcd"
+        with self.assertRaises(ValueError):
+            self.validate(history)
+        history[0]["head"] = "abcdef12"
+        history[0]["method"] = ""
+        with self.assertRaises(ValueError):
+            self.validate(history)
+
     def test_reject_invalid_entries(self):
         changes = [
             (0, {"pr": "Q"}), (0, {"head": "fedcba98"}), (0, {"head": "ABCDEF12"}),

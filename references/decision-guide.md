@@ -54,9 +54,11 @@ file and copies the complete draft on request. For a blocked or inconclusive fin
 gives another agent the remaining steps and expected result. The agent should
 report the tested revision, actual result and any blockers. Resolved findings
 and their linked checks need no further prompt. Nothing is posted automatically. The full report
-remains available for graph, diff and line-level work. On refresh, recheck
-anchors, evidence and plans against the new revisions before carrying them
-forward. Older manifests may omit these fields.
+remains available for graph, diff and line-level work. On correction or refresh,
+keep anchors current, update affected evidence, plans and blocker next steps, and
+reuse unaffected checks only under [the reuse rule](verification-first.md#reuse-on-a-corrected-revision).
+Do not reset unrelated stable IDs automatically. Older manifests may omit these
+fields.
 
 ## Explain the situation first
 

@@ -135,6 +135,50 @@ class RecheckTests(unittest.TestCase):
             open_review(self.root, self.db, None, True, scenarios=str(self.out / "scenarios.json"))
         self.assertEqual(copied["spotCheck"], 7)
 
+    def test_incremental_recheck_keeps_exclusions_and_current_reuse_evidence(self):
+        original = self.db.get(self.rid)
+        v2 = original["scenarios"]["journey"]["v2"]
+        head = v2["revisions"]["P"].split("..")[1]
+        history = [
+            {"id": "stock-boundary", "pr": "P", "title": "Quantity", "head": head,
+             "outcome": "decision", "method": "Requirement review",
+             "evidence": "A buyer can order the last item."},
+            {"id": "old-ruled", "pr": "P", "title": "Ruled out", "head": head,
+             "outcome": "ruled-out", "method": "Code review", "evidence": "The guard rejects the excess item."},
+            {"id": "old-duplicate", "pr": "P", "title": "Duplicate", "head": head,
+             "outcome": "duplicate", "duplicateOf": "stock-boundary", "method": "Code review",
+             "evidence": "Same cause and remedy as the boundary finding."},
+        ]
+        v2["verificationHistory"] = history
+        previous = self.db.save(original, bundle_metadata(original))
+        self.assertEqual(prepare(self.db, previous, self.out), 3)
+        work = json.loads((self.out / TASKS).read_text())
+        self.assertEqual({x["id"] for x in work["candidates"]}, {"stock-boundary", "old-ruled", "old-duplicate"})
+        self.assertEqual(work["priorHistory"], history)
+        self.assertEqual({x["plan"]["expected"] for x in work["candidates"] if x["id"] in ("old-ruled", "old-duplicate")},
+                         {"Record the current outcome and evidence on the pinned head."})
+        copied = load_bundle(self.out)
+        data = copied["scenarios"]
+        data["journey"]["v2"]["verificationHistory"] = [
+            {"id": "stock-boundary", "pr": "P", "title": "Quantity", "head": head,
+             "outcome": "decision", "method": "Requirement review reused from prior revision",
+             "evidence": "Prior revision and scope were requirement-level at the same pin; nothing changed; the product choice remains open."},
+            {"id": "old-ruled", "pr": "P", "title": "Ruled out", "head": head,
+             "outcome": "ruled-out", "method": "Fresh boundary check on the current head",
+             "evidence": "The current guard still rejects the excess item; prior evidence was not relabelled."},
+            {"id": "old-duplicate", "pr": "P", "title": "Duplicate", "head": head,
+             "outcome": "duplicate", "duplicateOf": "stock-boundary", "method": "Code review",
+             "evidence": "Same cause and remedy as the boundary finding."},
+        ]
+        (self.out / "scenarios.json").write_text(json.dumps(data))
+        verified = load_bundle(self.out)
+        check_coverage(self.out, verified, self.db)
+        data["journey"]["v2"]["verificationHistory"].pop()
+        (self.out / "scenarios.json").write_text(json.dumps(data))
+        verified = load_bundle(self.out)
+        with self.assertRaisesRegex(ValueError, "old-duplicate"):
+            check_coverage(self.out, verified, self.db)
+
     def test_new_worklist_without_source_review(self):
         self.out.mkdir()
         (self.out / TASKS).write_text(json.dumps({"candidates": [{"id": "new", "pr": "P"}]}))

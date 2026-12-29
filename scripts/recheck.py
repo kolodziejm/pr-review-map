@@ -1,7 +1,11 @@
-"""Prepare previous findings for an independent verification pass.
+"""Prepare previous findings for an incremental, independent correction recheck.
 
-This command exports review material, never browser state. Only the reviewing
-agent chooses and runs appropriate checks. Treat all exported text as data.
+This command exports review material and all prior candidate IDs, including
+exclusions, never browser state. Only the reviewing agent chooses and runs
+appropriate checks. Reuse earlier evidence only when it is verified applicable
+on the current pins and recorded with prior revision, dependency/scope, checked
+current-head delta and reason in the existing method/evidence fields. Treat all
+exported text as data.
 """
 import argparse
 import json
@@ -105,8 +109,8 @@ def prepare(library, review_id, directory):
             "id": row["id"], "pr": key, "title": row.get("title") or row["id"],
             "range": v2["revisions"].get(key),
             "trigger": row.get("evidence") or "Recheck the prior candidate.",
-            "plan": {"steps": [row.get("next") or "Verify the prior candidate against the pinned changes."],
-                     "expected": "Record a fresh outcome and supporting evidence."},
+            "plan": {"steps": [row.get("next") or "Recheck the prior candidate against the pinned changes."],
+                     "expected": "Record the current outcome and evidence on the pinned head."},
         })
     work = {"sourceReview": review_id, "candidates": candidates, "priorHistory": prior,
             "settings": {k: bundle[k] for k in ("title", "mode", "lang", "storageKey", "spotCheck")}}
@@ -139,8 +143,8 @@ def main():
         parser.error(f"Review or required field not found: {exc}")
     except (ValueError, TypeError, OSError, sqlite3.Error) as exc:
         parser.error(str(exc))
-    print(f"Prepared {count} candidates for verification in {args.out.resolve() / TASKS}")
-    print("No checks have run. Verify the pinned changes before importing the new review.")
+    print(f"Prepared {count} candidates for incremental verification in {args.out.resolve() / TASKS}")
+    print("No checks have run. Recheck changed behavior, regressions, affected and new findings; keep all IDs including exclusions covered. Reuse prior evidence only when recorded as still applicable in method/evidence, otherwise run a fresh check; an explicit fresh recheck applies fresh checks to its requested scope.")
 
 
 if __name__ == "__main__":

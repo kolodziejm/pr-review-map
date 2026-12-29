@@ -154,8 +154,10 @@ removed code is needed to explain the before-state. The line must be part of a c
 hunk on that side. The builder resolves the reference to a changed graph node and diff.
 If the file is absent, belongs to another PR, or the line is not changed on the selected
 side, fix the authoring data rather than dropping the link. Verify the referenced code
-at the pinned tip. During refresh, re-check each reference against the new diff and
-update the explanation when behavior changed.
+at the pinned tip. Current anchors are required on correction rounds and refresh:
+re-check affected references against the new diff and update the explanation when
+behavior changed; keep unaffected findings after confirming their current anchors,
+without an automatic broad reset.
 
 ### Review findings
 
@@ -217,8 +219,9 @@ action.
 
 `ref`, `line`, and optional `side` follow the same rules as story steps. `stories` is a
 list of zero-based story indices this finding concerns; it may be empty for a cross-cutting
-finding. The builder resolves the reference and checks the line. Re-check these links
-and stable IDs on refresh.
+finding. The builder resolves the reference and checks the line. Keep these links
+current and stable IDs across refreshes; on correction rounds update affected
+anchors and retain unaffected findings instead of resetting them.
 
 For each risk, describe the evidence method and its limits with optional
 `evidenceMethod` and `evidenceDetail`. Distinguish a code inference from a
@@ -249,6 +252,8 @@ viewer storage key and IDs independently.
 New guided maps include [`journey.v2.verificationHistory`](verification-first.md).
 Its retained IDs must exactly match `review`. Disproved and duplicate claims
 appear only in history. Both arrays can be empty. Older maps remain readable.
+Correction rounds keep all IDs, including exclusions, covered and reuse or
+refresh evidence only under [the reuse rule](verification-first.md#reuse-on-a-corrected-revision).
 
 For new reports add the assessment from `references/assessment.md` to this `journey.v2` example. Keep `journey.prs`, optional peer metadata,
 stories, findings and verification as above. Existing inputs without v2 keep the
@@ -317,8 +322,9 @@ flagged for attention never raise severity on their own.
   outputs for both revisions, with secrets removed. Status describes the new
   behavior against the expectation. Without a comparable pair use `unverified`,
   omit command/before/after, and describe evidence and gaps. Record actual
-  one-sided checks under verification. A capture can explicitly measure that
-  a baseline feature is absent. Show that limit alongside the new assertion.
+  one-sided checks under verification. On correction rounds keep blocker next
+  steps current. A capture can explicitly measure that a baseline feature is
+  absent. Show that limit alongside the new assertion.
   For every unverified check include `next` with the concrete action and
   expected result to verify. For a failed check set `findingId` to the
   corresponding review ID. Give that finding a concrete example of the input

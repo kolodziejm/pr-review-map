@@ -51,11 +51,19 @@ The app has no remote synchronization.
 
 ## Verify findings before review
 
-The companion skill asks agents to try to disprove each candidate before
-building the map. The app checks that every listed candidate has an outcome
-and evidence on the reviewed revision. Confirmed issues, existing behavior,
-product decisions and unresolved risks stay visible. Disproved and duplicate
-claims stay in a collapsed history. A review can have zero active findings.
+The companion skill starts with one comprehensive independent review and asks
+agents to try to disprove each candidate before building the map. The app checks
+that every listed candidate, including exclusions, has an outcome and evidence
+on the reviewed revision. Confirmed issues, existing behavior, product decisions
+and unresolved risks stay visible. Disproved and duplicate claims stay in a
+collapsed history. A review can have zero active findings.
+
+Correction rounds are incremental: review changed behavior, regressions,
+affected findings and new findings only, without an automatic broad reset. An
+earlier check may be reused only when verified applicable on current pins and
+recorded in `method`/`evidence` under the reuse rule; uncertainty, stale
+evidence, changed dependencies or an explicit fresh recheck require fresh checks
+within the requested scope. Explicit full reviews rerun the comprehensive review.
 
 To revisit a saved guided review, give the agent the review ID from
 `pr-review-map list --json` and ask it to recheck the findings. The

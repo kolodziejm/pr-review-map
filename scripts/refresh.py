@@ -522,8 +522,8 @@ def main() -> int:
     if moved:
         narrative = manifest.resolve(here, asm["narrative"])
         if asm.get("scenarios"):
-            print(f"warning: recheck the explanations, recommendations, and test results in {asm['scenarios']} "
-                  "against the new tips before publishing")
+            print(f"warning: recheck changed behavior, regressions, affected findings and new findings in {asm['scenarios']} "
+                  "against the new tips; reuse unaffected evidence only when recorded as still applicable, otherwise run fresh checks")
         print(f"warning: the branches moved, so claims in {narrative.name} (file:line references, behaviour, verified "
               f"checks) may be outdated; update it, then run: python3 {Path(__file__).resolve()} {here} --assemble-only")
         for line in narrative_warnings(narrative, moved, ends):

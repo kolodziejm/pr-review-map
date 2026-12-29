@@ -36,6 +36,18 @@ Use partial for incomplete coverage. If isolation, original requirements or a se
 reviewer are unavailable, record unavailable with a reason, no reviewer and an empty
 findingIds array. Never relabel a self-check as independent.
 
+The first independent review and complexity audit are comprehensive. After
+implementation, correction rounds re-review only changed behavior, regressions,
+affected findings and new findings against current anchors; do not repeat the
+whole review automatically or reset unrelated findings. Batch findings before
+returning them to implementers, and keep reviewers and verifiers read-only. When
+review, implementation and verification are combined, private raw diff evidence
+may be gathered beforehand, but build the final report once on a stable revision
+after implementation and validation. A fresh recheck requires fresh checks only
+within the user-requested scope; repeat the broader independent review and
+complexity audit only when a full review is explicitly requested, or on the
+initial review. Standalone review keeps its existing flow.
+
 ## Complexity audit
 
 For each PR compare the actual additions with the smallest implementation of the
@@ -101,6 +113,10 @@ Command errors, timeouts and missing results are unverified. Inspect the new fil
 using it as input for the next check or assembly. The tool records the full SHAs, kind,
 observations and statuses. The validator checks consistency, not authenticity.
 
-On revision changes repeat the independent review and audit. Replace stale observations
-or remove capture, command, before and after and mark the check unverified with a reason.
-Never carry an old verdict forward by just editing the pins.
+On correction or revision changes, keep anchors current and replace stale
+observations or remove capture, command, before and after and mark the check
+unverified with a reason. Reuse earlier check evidence only under [the reuse
+rule](verification-first.md#reuse-on-a-corrected-revision); otherwise run a fresh
+check. Never carry an old verdict forward by just editing the pins. A fresh
+recheck applies fresh checks within its requested scope; only an explicitly
+requested full review repeats the broader independent review and audit.
