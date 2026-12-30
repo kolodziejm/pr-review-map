@@ -1031,6 +1031,15 @@ table.dt td.ovr{background-image:linear-gradient(var(--d-rng),var(--d-rng))}
   (Array.isArray(data.parents)?data.parents:[]).forEach(function(q){if(q&&typeof q.key==='string'&&!PR[q.key]&&Array.isArray(q.parts)&&q.parts.length)PARENTS[q.key]=q;});
   data.prs.forEach(function(p){var c=p.chunk;if(c&&typeof c==='object'&&typeof c.of==='string'&&PARENTS[c.of]&&PARENTS[c.of].parts.indexOf(p.key)>=0)PARTOF[p.key]=c;});
   function prName(k){return PR[k]?PR[k].name:PARENTS[k]?String(PARENTS[k].name||k):k;}
+  /* Source links are restricted to GitHub pull request URLs by the assembler. */
+  function prHref(k){
+    var p=PR[k]||(PARENTS[k]&&PR[PARENTS[k].parts[0]]),u=p&&p.url;
+    return typeof u==='string'&&/^https:\/\/github\.com\/[A-Za-z0-9_][A-Za-z0-9_.-]*\/[A-Za-z0-9_][A-Za-z0-9_.-]*\/pull\/[1-9][0-9]*$/.test(u)?u:'';
+  }
+  function prHtml(k){
+    var u=prHref(k),name=esc(prName(k));
+    return u?'<a class="pr-source" href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">'+name+'</a>':name;
+  }
   /* A PR's colour lands in CSS: only a palette slot, a hex colour, or a colour name (assemble.py checks it too). */
   var COLOR_OK=/^(var\(--pal-[1-8]\)|#[0-9A-Fa-f]{3,8}|[A-Za-z]{3,20})$/;
   function prColor(k){if(PARENTS[k])k=PARENTS[k].parts[0];var c=PR[k]&&PR[k].color;return typeof c==='string'&&COLOR_OK.test(c)?c:'var(--accent)';}
@@ -1320,7 +1329,7 @@ table.dt td.ovr{background-image:linear-gradient(var(--d-rng),var(--d-rng))}
     last=[id,node];
     var files=DIFFS[id]||[],box=document.getElementById('dv-files');
     document.getElementById('dv-title').textContent=stepLabel(node)+' · '+node.label;
-    document.getElementById('dv-meta').textContent=prName(node.pr)+' · '+files.length+' '+filesWord(files.length);
+    document.getElementById('dv-meta').innerHTML=prHtml(node.pr)+' · '+files.length+' '+esc(filesWord(files.length));
     VIEW={};
     if(!files.length){box.innerHTML='<div class="dv-empty">'+esc(S.unchanged)+'</div>';return;}
     box.innerHTML='';
@@ -1382,7 +1391,29 @@ table.dt td.ovr{background-image:linear-gradient(var(--d-rng),var(--d-rng))}
     (Array.isArray(v)?v:[]).forEach(function(n){var m=normNote(n);if(m)notes.push(m);else foreign.push(n);});
   }
   loadNotes();
-  function saveNotes(){save(NKEY,JSON.stringify(notes.concat(foreign)));}
+  function saveNotes(){
+    save(NKEY,JSON.stringify(notes.concat(foreign)));
+    window.dispatchEvent(new Event('review-map:line-notes'));
+  }
+  // The guided reader shares only active line comments with this report.
+  // File/PR notes, dismissed notes and unreadable records remain private here.
+  window.reviewMapLineNotes=Object.freeze({
+    list:function(){return notes.filter(function(n){return n.scope==='line'&&!n.dismissed&&String(n.text||'').trim();}).map(function(n){
+      var s=stateOf(n),at=s.st==='moved'?s:n;
+      return {id:n.id,pr:n.pr,path:n.path,side:n.side,a:at.a,b:at.b,originalA:n.a,originalB:n.b,
+        kind:n.kind,text:n.text,status:s.st,how:s.how};
+    });},
+    update:function(id,text){
+      var n=notes.find(function(n){return n.id===id&&n.scope==='line'&&!n.dismissed;});
+      if(!n||typeof text!=='string'||!text.trim())return false;
+      n.text=text.trim();saveNotes();refreshNotes();paintAll();return true;
+    },
+    remove:function(id){
+      var n=notes.find(function(n){return n.id===id&&n.scope==='line'&&!n.dismissed;});
+      if(!n)return false;
+      notes=notes.filter(function(x){return x!==n;});saveNotes();refreshNotes();paintAll();return true;
+    }
+  });
   function saveKind(k){lastKind=k;save('notekind',k);}
   function rank(k){return KINDS.indexOf(k);}
   function topKind(list){return list.map(function(x){return x.kind;}).sort(function(a,b){return rank(a)-rank(b);})[0];}
@@ -1767,7 +1798,7 @@ table.dt td.ovr{background-image:linear-gradient(var(--d-rng),var(--d-rng))}
       var li=document.createElement('li'),loc=noteLoc(n),h=document.createElement('div'),acts=document.createElement('div'),state=stateOf(n).st;
       li.dataset.id=n.id;li.dataset.st=n.dismissed?'dismissed':state;li.style.setProperty('--c',prColor(n.pr));h.className='nt-h';acts.className='nt-acts';
       if(n.dismissed)li.classList.add('dim');
-      var tag=document.createElement('span');tag.className='tag';tag.style.setProperty('--c',prColor(n.pr));tag.textContent=prName(n.pr);
+      var tag=document.createElement('span');tag.className='tag';tag.style.setProperty('--c',prColor(n.pr));tag.innerHTML=prHtml(n.pr);
       var go=document.createElement('button');go.type='button';go.className='nt-loc';go.textContent=loc;go.title=S.noteJump;
       go.addEventListener('click',function(){jump(n);});
       h.append(kindChip(n.kind),tag,go);
@@ -2157,6 +2188,11 @@ table.dt td.ovr{background-image:linear-gradient(var(--d-rng),var(--d-rng))}
     }else{b.textContent=prName(p.key)+' · '+p.nodes.length;if(p.title)b.title=p.title;}
     b.style.setProperty('--c',prColor(p.key));b.dataset.k=p.key;
     b.addEventListener('click',function(){openPr(p.key);});box.appendChild(b);
+    if(prHref(p.key)){
+      var source=document.createElement('a');source.className='pr-source';source.href=prHref(p.key);
+      source.target='_blank';source.rel='noopener noreferrer';source.textContent=prName(c?c.of:p.key);
+      source.setAttribute('aria-label','Open '+prName(c?c.of:p.key)+' on GitHub in a new tab');box.appendChild(source);
+    }
   });
   function tabFor(k){return [].find.call(tabs.querySelectorAll('[role="tab"]'),function(b){return b.dataset.k===k;})||null;}
   /* Switching tabs brings back the file last selected on that tab. */
@@ -2648,7 +2684,7 @@ table.dt td.ovr{background-image:linear-gradient(var(--d-rng),var(--d-rng))}
     G.ext.forEach(function(n){if(!groups[n.pr]){groups[n.pr]=[];keys.push(n.pr);}groups[n.pr].push(n);});
     keys.forEach(function(k){
       var g=document.createElement('div'),ul=document.createElement('ul'),tag=document.createElement('span'),sib=PARTOF[k]&&PARTOF[cur]&&PARTOF[k].of===PARTOF[cur].of;
-      g.className='g-xg';g.style.setProperty('--c',prColor(k));tag.className='tag';tag.textContent=prName(k);
+      g.className='g-xg';g.style.setProperty('--c',prColor(k));tag.className='tag';tag.innerHTML=prHtml(k);
       if(sib){
         var ok=cur+'\n'+k,hb=document.createElement('button');hb.type='button';hb.className='tag g-xgh';
         var sync=function(){var open=!!xOpen[ok];ul.hidden=!open;hb.setAttribute('aria-expanded',open?'true':'false');hb.textContent=(open?'− ':'+ ')+prName(k)+' · '+groups[k].length;};
@@ -4159,7 +4195,7 @@ table.dt td.ovr{background-image:linear-gradient(var(--d-rng),var(--d-rng))}
     var pos=(OV.i+1)+'/'+n;
     ovTitleEl.textContent=OV.title+' · '+pos;ovPosEl.textContent=pos;ovLb.textContent=fmt(S.ovList,{i:OV.i+1,n:n});
     ovPrevB.setAttribute('aria-disabled',OV.i<=0?'true':'false');
-    ovPrEl.textContent=prName(it.pr);ovPrEl.className='who tag c-'+it.pr;ovPrEl.style.setProperty('--c',prColor(it.pr));
+    ovPrEl.innerHTML=prHtml(it.pr);ovPrEl.className='who tag c-'+it.pr;ovPrEl.style.setProperty('--c',prColor(it.pr));
     ovPathEl.textContent=it.path;ovRgEl.textContent=S.ovLines+' '+ovRange(it);ovWhyEl.textContent=it.why;
     ovKeysEl.textContent=S.ovKeys+(it.vk==='risk'?' · '+(RF[it.vid]?(RF[it.vid].some(function(x){return x.rec;})?S.ovKeysRiskFix:S.ovKeysRiskPick):S.ovKeysRisk):it.vk==='spot'?' · '+S.ovKeysSpot:'');
     vdHead();

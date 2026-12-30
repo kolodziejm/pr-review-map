@@ -8,6 +8,7 @@ from pathlib import Path
 import sqlite3
 import uuid
 import zlib
+import pr_links
 
 
 def library_home():
@@ -86,6 +87,17 @@ class Library:
         entries = []
         for row in rows:
             meta = json.loads(row["metadata"])
+            if any("url" not in p for p in meta.get("prs", [])):
+                # Project links from the immutable source on read. Older metadata
+                # alone cannot distinguish a GitHub slug from another host.
+                bundle = self.get(row["id"])
+                graph_prs = (bundle.get("graph") or {}).get("prs") or []
+                contexts = bundle.get("contexts") or {}
+                journey = (bundle.get("scenarios") or {}).get("journey") or {}
+                peer = journey.get("peer") if len(graph_prs) == 1 else None
+                for item, pr in zip(meta.get("prs", []), graph_prs):
+                    if "url" not in item:
+                        item["url"] = pr_links.resolve(pr, contexts.get(pr["key"]), peer)
             progress = json.loads(row["progress"])
             status = "not-started"
             if progress["reviewed"]:

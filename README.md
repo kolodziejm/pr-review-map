@@ -79,7 +79,7 @@ project code on its own. Earlier reports and local drafts remain accessible.
 - **Findings** shows the user's goal, how a case arises, what was checked
   and the impact if it happens. A simulation proves only what was simulated.
   A verification prompt gives a separate agent steps to close a specific gap.
-- **My review** collects editable questions, suggested fixes and alternatives.
+- **My review** collects editable questions, suggested fixes, explanation requests and alternatives.
   Save for later, Dismiss and private notes stay out of the copied Markdown.
 - **Full report** opens the detailed graph, diff workspace, tests and review tools.
 

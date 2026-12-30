@@ -107,6 +107,8 @@ review-map.json beside --out (scripts/manifest.py), which refresh.py replays;
 
 from __future__ import annotations
 
+import pr_links
+
 import argparse
 import json
 import math
@@ -1330,6 +1332,8 @@ def main() -> int:
     parser.add_argument("--title", action="append", nargs=2, metavar=("KEY", "TITLE"), default=[])
     parser.add_argument("--repo", action="append", nargs=2, metavar=("KEY", "REPO"), default=[],
                         help="repository label for copied review notes (default: owner/name from origin)")
+    parser.add_argument("--url", action="append", nargs=2, metavar=("KEY", "URL"), default=[],
+                        help="explicit GitHub pull request URL for a PR key")
     parser.add_argument("--alias", action="append", default=[], metavar="SPEC=PATH[@DIR]",
                         help="map an import specifier (exact) or prefix (ending in /) to a repo path; "
                              "@DIR limits it to importers under DIR")
@@ -1349,6 +1353,9 @@ def main() -> int:
     names = dict(args.name)
     titles = dict(args.title)
     repos = dict(args.repo)
+    urls = dict(args.url)
+    if len(urls) != len(args.url) or any(not pr_links.pull_url(url) for url in urls.values()):
+        parser.error("--url requires unique keys and HTTPS GitHub pull request URLs")
     for item in args.alias:
         if "=" not in item:
             raise SystemExit(f"--alias {item!r}: expected SPEC=PATH or SPEC=PATH@DIR")
@@ -1367,6 +1374,8 @@ def main() -> int:
     if len(set(keys)) != len(keys):
         raise SystemExit(f"PR keys must be unique: {keys}")
     entries, parents = chunks.stack(args.pr, args.chunks)
+    if set(urls) - set(keys):
+        parser.error("--url keys must name a supplied PR")
     for entry in entries:
         manifest.check_pr(entry["key"], entry["repo"], entry["range"])
     parent_parts: dict[str, list[int]] = {}  # parent key -> indices of its parts in prs
@@ -1680,6 +1689,13 @@ def main() -> int:
         name = names.get(pr["key"], default_name)
         entry = {"key": pr["key"], "name": name, "title": titles.get(pr["key"], name if not pr["chunk"] else default_title),
                  "repo": pr["label"], **range_commits(pr["repo"], pr["range"])}
+        parent_key = pr.get("parent") or pr["key"]
+        number = pr_links.named_number(entry)
+        slug = pr_links.github_origin(git(pr["repo"], "remote", "get-url", "origin", check=False) or "")
+        explicit = urls.get(parent_key, "")
+        if explicit and number and explicit.rstrip("/").rsplit("/", 1)[1] != number:
+            raise SystemExit(f"--url {parent_key}: PR number disagrees with its name")
+        entry["url"] = pr_links.pull_url(explicit) or (pr_links.pull_url(f"https://github.com/{slug}/pull/{number}") if slug and number else "")
         if pr["chunk"]:
             entry["chunk"] = pr["chunk"]
         if pr["key"] in summaries:
@@ -1738,6 +1754,7 @@ def main() -> int:
             keys = [part["key"] for part in expanded["parts"]]
             item = {"key": parent["key"], "name": names.get(parent["key"]) or parent.get("name") or parent["key"],
                     "title": titles.get(parent["key"]) or parent.get("title") or "", "repo": by_key[keys[0]]["repo"]}
+            item["url"] = by_key[keys[0]].get("url", "")
             item.update({k: v for k, v in (("base", by_key[keys[0]].get("base")), ("tip", by_key[keys[-1]].get("tip"))) if v})
             item["parts"] = keys
             if parent["key"] in summaries:
@@ -1776,6 +1793,8 @@ def main() -> int:
             "tips": {key: (git(repo, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{tip_of(rng)}^{{commit}}", check=False) or "").strip()
                      for key, repo, rng in args.pr},
         }
+        if args.url:
+            section["urls"] = [list(pair) for pair in args.url]
         if args.chunks:
             section["chunks"] = [{"path": manifest.stored(here, path), "parent": expanded["parent"]["key"], "tip": expanded["parent"]["tip"]}
                                  for path, expanded in zip(args.chunks, parents)]

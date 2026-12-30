@@ -11,7 +11,7 @@ function readerRelations(){
   const prLink=id=>{
     const chapter=data.v2.reader.chapters.find(c=>c.pr===id)
     const name=readerPRName(id)
-    return chapter?readerLink('read/'+chapter.story,name,'plain'):readerOpen('pr/'+id,name)
+    return prReference(id)+' '+(chapter?readerLink('read/'+chapter.story,'Read change','plain'):readerOpen('pr/'+id,'Read change'))
   }
   return `<section class="rm-relations"><h2>How these changes connect</h2>${relations.map(r=>
     `<div class="rm-relation"><div><b>${labels[r.kind]}</b> ${prLink(r.from)}
@@ -30,11 +30,11 @@ function readerOverview(){
     const target=suggested?next.story:g.stories[0]
     const action=suggested?(started?'Continue reading':'Start here'):(g.stories.every(i=>read[i])?'Revisit':'Read')
     const title=pr.intent?.goal||main.summary
-    return `<a class="route${suggested?' suggested':''}" href="#reader/story/${target}">
+    return `<div class="route${suggested?' suggested':''}">
       <span class="rm-tile" aria-hidden="true">${String(index+1).padStart(2,'0')}</span>
-      <div class="route-copy"><div class="track-title">${e(g.name)} <span>${e(readerPRName(g.id))}</span></div>
-        <h2>${e(main.title)}</h2>${title&&title!==main.title?`<p>${rich(title)}</p>`:''}</div>
-      <span class="${suggested?'primary':'route-read'}">${action} ${readerIcon('go')}</span></a>`
+      <div class="route-copy"><div class="track-title">${e(g.name)} <span>${prReference(g.id)}</span></div>
+        <h2><a href="#reader/story/${target}">${e(main.title)}</a></h2>${title&&title!==main.title?`<p>${rich(title)}</p>`:''}</div>
+      <a href="#reader/story/${target}" class="${suggested?'primary':'route-read'}">${action} ${readerIcon('go')}</a></div>`
   }).join('')
   return `<div class="context-home">
     <div class="eyebrow">${readerIcon('pr')}${count}</div>
@@ -53,7 +53,7 @@ function readerStoryRail(i){
       const mark=readerState.readerChapters?.[n]?readerIcon('check'):'<i></i>'
       return `<a href="#reader/story/${n}"${selected}>${mark}${e(stories[n].short||stories[n].title)}</a>`
     }).join('')
-    return `<div class="rail-group"><h4>${e(readerPRName(g.id))} &nbsp; ${e(g.name)}</h4>${rows}</div>`
+    return `<div class="rail-group"><h4>${prReference(g.id)} &nbsp; ${e(g.name)}</h4>${rows}</div>`
   }).join('')
   return `<aside class="rm-rail"><details class="contents"${matchMedia('(min-width:851px)').matches?' open':''}>
     <summary>Reading order ${readerIcon('down')}</summary>${groups}</details></aside>`
@@ -100,11 +100,11 @@ function readerStory(i){
   const cases=data.v2.cases.filter(c=>c.story===i)
   const other=cases.filter((_,k)=>k!==t.primary)
   const owners=[...new Set(t.steps.map(idx=>fileMap.get(story.steps[idx].file).pr))]
-  const scope=owners.length>1?owners.map(readerPRName).join(' + '):readerPRName(t.pr)+' / '+pr.short
-  const heading=`${e(scope)}${chapters.length>1?' &nbsp; · &nbsp; '+(pos+1)+' of '+chapters.length:''}`
+  const scope=owners.length>1?owners.map(prReference).join(' + '):prReference(t.pr)+' / '+e(pr.short)
+  const heading=`${scope}${chapters.length>1?' &nbsp; · &nbsp; '+(pos+1)+' of '+chapters.length:''}`
   const steps=t.steps.map((index,k)=>{
     const a=story.steps[index]
-    const label=owners.length>1?`<small>${e(readerPRName(fileMap.get(a.file).pr))}</small>`:''
+    const label=owners.length>1?`<small>${prReference(fileMap.get(a.file).pr)}</small>`:''
     return `<div class="rm-step"><div class="rm-num">${k+1}</div><div>${label}
       <h3>${e(a.title)}</h3><p>${rich(a.body)}</p>${readerDiff(a)}</div></div>`
   }).join('')

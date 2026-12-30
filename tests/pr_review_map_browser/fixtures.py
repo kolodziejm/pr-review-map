@@ -1458,6 +1458,13 @@ def guided(d: Path) -> dict:
     guided_page = d / "guided.html"
     assemble(d / "graphs.json", d / "diffs.json", d / "narrative.html", "Stack sample", guided_page,
              extra=("--spot-check", "0", "--scenarios", source))
+    linked_graph = json.loads((d / "graphs.json").read_text(encoding="utf-8"))
+    for i, pr in enumerate(linked_graph["prs"], 101):
+        pr["url"] = f"https://github.com/acme/widget/pull/{i}"
+    linked_path = d / "linked-graphs.json"
+    linked_path.write_text(json.dumps(linked_graph), encoding="utf-8")
+    assemble(linked_path, d / "diffs.json", d / "narrative.html", "Linked sample", d / "pr-links.html",
+             extra=("--spot-check", "0", "--scenarios", source))
 
     # A separate one-PR review page exercises colleague-review metadata and comment export.
     pd = d / "peer"
@@ -1491,6 +1498,13 @@ def guided(d: Path) -> dict:
     peer_page = pd / "peer.html"
     assemble(pd / "graphs.json", pd / "diffs.json", pd / "narrative.html", "Stock limit", peer_page,
              extra=("--mode", "review", "--spot-check", "0", "--scenarios", peer_source))
+    for suffix, number in (("conflict", 43), ("verified", 42)):
+        linked_peer = json.loads(json.dumps(peer_data))
+        linked_peer["journey"]["peer"]["url"] = f"https://github.com/acme/shop/pull/{number}"
+        linked_source = pd / f"peer-{suffix}.json"
+        linked_source.write_text(json.dumps(linked_peer), encoding="utf-8")
+        assemble(pd / "graphs.json", pd / "diffs.json", pd / "narrative.html", "Stock limit",
+                 d / f"peer-{suffix}.html", extra=("--mode", "review", "--spot-check", "0", "--scenarios", linked_source))
     self_data = json.loads(json.dumps(peer_data))
     del self_data["journey"]["peer"]
     self_source = pd / "self-scenarios.json"

@@ -60,6 +60,7 @@ text within the repositories' approved sharing boundaries.
 Lead with behavior. For every new single PR or stack with changed lines, author
 `journey.prs` and `journey.v2` per `references/scenarios.md`, `references/reader.md`, `references/decision-guide.md` and `references/assessment.md`.
 Preserve old manifests. In both modes, My review collects chosen comments locally.
+Explain simply replaces the current choice with an editable request for a plain-language worked example. Copy entire review asks the receiving agent to explain that finding only and wait before making changes.
 Review claims against the diff in `review`. Full report keeps its own graph, verdicts and notes.
 Default to English. Translate content and set `--lang` on request. Use classic without
 `--scenarios` for changes without textual anchors or fully localized controls.
@@ -175,6 +176,12 @@ yourself; tours, areas, and roles are optional. `review`: read the PR first with
 `Context:` or `Intent:` (`references/modes.md`).
 
 ### 3. Build the graph data (one subagent)
+
+For GitHub PR links, name each PR with its number, such as `--name A "#123"`.
+The graph builder records the GitHub origin when available. If the checkout
+has no GitHub origin, supply `--url A https://github.com/OWNER/REPO/pull/123`
+for a verified PR URL. Repeat for each PR as needed. Unidentified branches
+remain plain text.
 
 Hand `references/graph-prompt.md` to one subagent. It runs
 `scripts/build_graph.py`, which scaffolds `graphs.json` from git without a

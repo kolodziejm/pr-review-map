@@ -105,7 +105,7 @@ shapes.map='M3 4h6v5H3zM15 4h6v5h-6zM9 16h6v5H9zM6 9v3h12V9M12 12v4'
   const storyControl=()=>options('story','Scenario',stories.map(s=>s.short),story)
   const tabNames=single?routes.slice(0,3):routes
   const rating=p=>state.ratings[p.id]?.revision===p.head ? state.ratings[p.id].value : 0
-  const reviewControl=p=>peer?`<label class="compact">Verdict<select data-verdict>${['Comment','Approve','Request changes'].map(v=>`<option ${state.verdict===v?'selected':''}>${v}</option>`).join('')}</select></label>`:options('rating','Rating '+prLabel(p),ratings,rating(p))
+  const reviewControl=p=>peer?`<label class="compact">Verdict<select data-verdict>${['Comment','Approve','Request changes'].map(v=>`<option ${state.verdict===v?'selected':''}>${v}</option>`).join('')}</select></label>`:options('rating','Rating',ratings,rating(p))+' '+prReference(p)
   function exportLines(){
     return ['','## Review Map',progress(chunks)+' hunks reviewed',
       ...prs.map((p,i)=>`- ${prLabel(p)} · ${p.short} · ${ratings[rating(p)]} · ${progress(groups[i])}`),
@@ -365,7 +365,7 @@ shapes.map='M3 4h6v5H3zM15 4h6v5h-6zM9 16h6v5H9zM6 9v3h12V9M12 12v4'
     return `<article class="panel sticky v2-detail" id="v2-detail">
       ${trace?`<div class="hint"><b>Step ${stepIndex+1}</b> · ${rich(anchor.body)}</div>`:''}
       ${trace?expectedFor(anchor):''}
-      <div class="filehead"><div class="between"><code>${shortName(p)} · ${e(file.path)}</code><span class="mark muted">${dot(part.risk)}${riskName(part.risk)}</span></div>
+      <div class="filehead"><div class="between"><code>${prReference(p)} · ${e(file.path)}</code><span class="mark muted">${dot(part.risk)}${riskName(part.risk)}</span></div>
         <h3>${rich(anchor.title||related[0]?.title||file.role||file.path.split('/').pop())}</h3>
         <div class="between">${fileButton(file.id,'Full diff '+arrow,anchor.line,anchor.side)}
         ${single&&!trace?button('file-read:'+part.index,state.read[file.id]?check+'File reviewed':'Mark file reviewed','outline',!!state.read[file.id]):''}</div>

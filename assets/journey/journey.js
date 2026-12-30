@@ -8,7 +8,11 @@ state.walked??={}
 const finished=()=>order.filter(p=>state.walked[p.id]).length
 const remaining=()=>order.filter(p=>!state.walked[p.id]).sort((a,b)=>Number(b.id===state.resume)-Number(a.id===state.resume))
 const mark=id=>icon(state.walked[id]?'check':remaining()[0]?.id===id?'focus':'empty')
-const journeyLink=(id,cls='j-tag')=>link('pr/'+id,e(prLabel(byPR.get(id)||{id}))+' · '+e(prTitle(byPR.get(id))),cls,byPR.get(id)?.title||prTitle(byPR.get(id)))
+const journeyLink=(id,cls='j-tag')=>{
+ const p=byPR.get(id)||{id}
+ return safePRUrl(p.url)?'<span class="j-pr-pair">'+prReference(p)+' '+link('pr/'+id,e(prTitle(p)),cls,p.title||prTitle(p))+'</span>':
+   link('pr/'+id,e(prLabel(p))+' · '+e(prTitle(p)),cls,p.title||prTitle(p))
+}
 const narrowDeps=p=>(p.depends||[]).filter(id=>!(p.depends||[]).some(other=>byPR.get(other)?.depends?.includes(id)))
 const nextUsers=p=>prs.filter(q=>narrowDeps(q).includes(p.id)).map(q=>q.id)
 Object.assign(paths,{
@@ -28,7 +32,11 @@ function journeySide(route,name){
  tracks.map(t=>{
    const active=t.ids.some(id=>route==='pr/'+id)
    const expanded=active||(prev.get(t.name)??(t.ids.includes(remaining()[0]?.id)))
- return `<details data-name="${e(t.name)}" ${expanded?'open':''}><summary>${icon('right')}${e(t.name)}<span class="count">${t.ids.filter(id=>state.walked[id]).length}/${t.ids.length}</span></summary>${t.ids.map(id=>link('pr/'+id,mark(id)+'<span class="navpr">'+e(prLabel(byPR.get(id)||{id}))+'</span><span>'+e(prTitle(byPR.get(id)))+'</span>','navlink j-nav'+(route==='pr/'+id?' active':'')+(state.walked[id]?' is-done':''),byPR.get(id)?.title)).join('')}</details>`
+ return `<details data-name="${e(t.name)}" ${expanded?'open':''}><summary>${icon('right')}${e(t.name)}<span class="count">${t.ids.filter(id=>state.walked[id]).length}/${t.ids.length}</span></summary>${t.ids.map(id=>{
+   const p=byPR.get(id)||{id},linked=!!safePRUrl(p.url)
+   const routeLink=link('pr/'+id,mark(id)+(linked?'':'<span class="navpr">'+e(prLabel(p))+'</span>')+'<span>'+e(prTitle(p))+'</span>','navlink j-nav'+(route==='pr/'+id?' active':'')+(state.walked[id]?' is-done':''),p.title)
+   return linked?'<div class="j-nav-pair">'+routeLink+prReference(p)+'</div>':routeLink
+ }).join('')}</details>`
  }).join('')
  $('#side').innerHTML=link(data.v2?'glance':'overview',icon('logo')+'Review map','brand')+'<nav>'+
  nav('overview','home',singlePeer?'PR overview':'Overview')+entries+
@@ -66,7 +74,7 @@ function connections(p){
  const before=narrowDeps(p),after=nextUsers(p)
  const side=(label,ids,empty)=>`<div><div class="j-caption">${label}</div><div class="flex">${ids.map(id=>journeyLink(id)).join('')||'<span class="small">'+empty+'</span>'}</div></div>`
  if(!before.length&&!after.length)return ''
- return `<div class="j-relations">${side('Builds on',before,'Starts independently')}${icon('arrow')}<div class="j-current">${e(prLabel(p))} · ${e(prTitle(p))}</div>${icon('arrow')}${side('Used by',after,'Last step in this stack')}</div>`
+ return `<div class="j-relations">${side('Builds on',before,'Starts independently')}${icon('arrow')}<div class="j-current">${prReference(p)} · ${e(prTitle(p))}</div>${icon('arrow')}${side('Used by',after,'Last step in this stack')}</div>`
 }
 function evidenceTable(){
  return peer.claims?.length?`<details class="fold j-claims"><summary>Check the author’s claims against the patch</summary><div class="box">${peer.claims.map(x=>`<div class="claim"><b>${rich(x.claim)}</b>${badge(x.status,x.status==='Verified'?'green':'amber')}<span>${rich(x.evidence)}${x.status!=='Unverified'?ref(x):''}</span></div>`).join('')}</div></details>`:''
@@ -79,9 +87,9 @@ function layerCards(d){
 function intentPage(p){
  const i=order.indexOf(p),d=p.intent||p,track=tracks.find(t=>t.ids.includes(p.id)),fs=prFiles(p.id)
  const title=singlePeer?p.title:prTitle(p)
- const sourceLink=singlePeer&&external(peer.url,'PR description')
- const metadata=singlePeer?(peer.status?badge(peer.status,'purple'):'')+meta('branch',prLabel(p)+(peer.author?' by @'+peer.author:''))+external(peer.url,'Original PR'):
-  `<span>${icon('branch')}${e(prLabel(p))} · ${e(track?.name||'Pull requests')}</span><span>${state.walked[p.id]?badge('Walkthrough complete','green'):'PR '+(i+1)+' of '+order.length}</span>`
+ const sourceLink=singlePeer&&external(safePRUrl(p.url),'PR description')
+ const metadata=singlePeer?(peer.status?badge(peer.status,'purple'):'')+`<span>${icon('branch')}${prReference(p)}${peer.author?' by @'+e(peer.author):''}</span>`+external(safePRUrl(p.url),'Original PR'):
+  `<span>${icon('branch')}${prReference(p)} · ${e(track?.name||'Pull requests')}</span><span>${state.walked[p.id]?badge('Walkthrough complete','green'):'PR '+(i+1)+' of '+order.length}</span>`
  return `<div class="meta j-premeta">${metadata}${link(singlePeer?'files':'files/'+p.id,num(fs.length,'changed file'),'link')}</div>
  <h1>${e(title)}</h1>
  <p class="lead">${rich(d.goal||d.description||p.description||p.summary||p.title||'Follow this pull request through its changed code and related scenarios.')}</p>
@@ -106,7 +114,7 @@ function journeyFooter(p){
  const read=prFiles(p.id).filter(f=>state.read[f.id]).length
  const destination=next?'Next · '+prLabel(next)+' '+prTitle(next):peer?'Your review':'Review summary'
  return `<div class="j-end">
- <div class="between"><h3>${state.walked[p.id]?'Walkthrough complete':'End of '+e(prLabel(p))}</h3>${link('files/'+p.id,read+' of '+prFiles(p.id).length+' files reviewed '+icon('right'))}</div>
+ <div class="between"><h3>${state.walked[p.id]?'Walkthrough complete':'End of '+prReference(p)}</h3>${link('files/'+p.id,read+' of '+prFiles(p.id).length+' files reviewed '+icon('right'))}</div>
  <p class="small">Completing this walkthrough leaves file review status and open questions unchanged.</p>
  <div class="actions">${state.walked[p.id]?`<button data-undo="${e(p.id)}" class="btn">Reopen walkthrough</button>${go(next?'pr/'+next.id:'summary',destination)}`:`<button class="btn primary" data-complete="${e(p.id)}">Complete walkthrough ${icon('arrow')}</button><span class="small">${e(destination)}</span>`}</div>
  </div>`
@@ -116,7 +124,7 @@ function architecturePage(){
  section('Pull request dependencies')+`<div class="box j-graph">${order.map(p=>`<details><summary><span class="j-graph-row"><span class="j-pid">${e(prLabel(p))} · ${e(prTitle(p))}</span><span class="j-from">${narrowDeps(p).length?'Builds on '+narrowDeps(p).map(id=>e(prLabel(byPR.get(id)||{id}))).join(', '):'Independent'}</span>${icon('right')}</span></summary>
  <div class="j-inside">${p.fit||p.intent?.fit?'<p>'+rich(p.fit||p.intent.fit)+'</p>':''}${connections(p)}
  ${(p.depends||[]).length?'<div class="flex info"><span class="small">All prerequisites</span>'+p.depends.map(tag).join('')+'</div>':''}
- <div class="actions">${link('pr/'+p.id,'Open '+e(prLabel(p))+icon('arrow'))}</div></div></details>`).join('')}</div>`+matrix()
+ <div class="actions">${link('pr/'+p.id,'Open '+e(prLabel(p))+icon('arrow'))} ${prReference(p)}</div></div></details>`).join('')}</div>`+matrix()
 }
 function journeySummary(){
  const left=remaining(),unread=files.filter(f=>!state.read[f.id]),outside=unread.filter(f=>!allRefs.has(f.id))

@@ -239,10 +239,10 @@ module.exports = {
       await go('reader/decision');
       t.check(page + ' disables copying an empty review', await ev(`$F.querySelector('[data-reader-copy]').disabled&&!!$F.querySelector('.reader-draft-empty')`));
       await go('reader/review/0');
-      t.check(page + ' shows authored verification and four unselected choices', await ev(`
+      t.check(page + ' shows authored verification and five unselected choices', await ev(`
         $F.querySelector('.reader-evidence').textContent.includes('Use a disposable test account.') &&
         $F.querySelector('.reader-evidence').textContent.includes('The saved boundary remains visible.') &&
-        [...$F.querySelectorAll('.reader-decisions [data-reader-decision]')].map(b=>b.dataset.readerDecision).join(',')==='question,fix,later,dismissed' &&
+        [...$F.querySelectorAll('.reader-decisions [data-reader-decision]')].map(b=>b.dataset.readerDecision).join(',')==='question,fix,explain,later,dismissed' &&
         [...$F.querySelectorAll('.reader-decisions button')].every(b=>b.getAttribute('aria-pressed')==='false') &&
         !$F.querySelector('#reader-comment') && !!$F.querySelector('.reader-alternatives')
       `));
@@ -263,6 +263,19 @@ module.exports = {
       await choose('fix');
       await input('#reader-comment','Fix draft for boundary');
       t.check(page + ' switching mode replaces the included comment', await count()===1 && (await markdown()).includes('Fix draft for boundary') && !(await markdown()).includes('Question draft for boundary'));
+      await choose('explain');
+      const explainMd=await markdown();
+      t.check(page + ' includes a scoped explanation without the fix', await count()===1 && explainMd.includes('Explain simply') && explainMd.includes('For this finding, explain only') && explainMd.includes('one concrete example') && !explainMd.includes('Fix draft for boundary') && !explainMd.includes('Private reviewer note'));
+      const explainTitle=await ev(`$F.defaultView.eval('findings[0].title')`);
+      const explainContext=await ev(`$F.defaultView.eval('readerExplanationContext(findings[0])')`);
+      t.check(page + ' copies finding context for explanation', explainMd.includes(explainTitle) && (!explainContext || explainMd.includes(explainContext)));
+      await go('reader/decision');
+      t.check(page + ' previews explanation context in My review', await ev(`$F.querySelector('.my-finding strong')?.textContent===${JSON.stringify(explainTitle)}`));
+      await go('reader/review/0');
+      await input('#reader-comment','Explain this with sample data');
+      await choose('fix');
+      await choose('explain');
+      t.check(page + ' restores explanation draft', await value('#reader-comment')==='Explain this with sample data');
       await choose('question');
       t.check(page + ' keeps independent mode drafts', await value('#reader-comment')==='Question draft for boundary');
       await input('#reader-comment','');
@@ -463,6 +476,41 @@ module.exports = {
     t.check('changed guide presents the new suggestion', await ev(`$F.querySelector('#reader-comment').value==='Can the new boundary be checked?'`));
     const revisedMarkdown = await ev(`$F.defaultView.eval('readerMarkdown()')`);
     t.check('new selection excludes archived text from export', revisedMarkdown.includes('Can the new boundary be checked?')&&!['Old question variant','Old fix variant','Private guide note'].some(s=>revisedMarkdown.includes(s)), revisedMarkdown);
+    // A note on the old side of the full diff is a review comment even
+    // when no finding is selected. The classic viewer stores notes separately.
+    await openPage(t.url(t.fixtures, 'guided', 'single-v2-reader.html'));
+    const lineTarget=await ev(`$F.defaultView.eval("(()=>{const f=files.find(f=>parseInlineDiff(f.diff).some(r=>r.oldNo!=null));return {id:f.id,pr:f.pr,path:f.path,storageKey:data.storageKey}})()")`);
+    await ev(`$F.defaultView.eval(${JSON.stringify('openFile('+JSON.stringify(lineTarget.id)+', "", "old")')})`);
+    await ev(`$F.querySelector('.dialogBody [data-manual-open][data-side="old"]').click()`);
+    await ev(`(() => {const n=$F.querySelector('[data-manual-key]');n.value='Deleted line review';n.dispatchEvent(new ($F.defaultView.Event)('input',{bubbles:true}));$F.querySelector('#close').click();return true})()`);
+    await ev(`$F.location.hash='#reader/decision'`);await hashIs('#reader/decision');
+    t.check('old-side note alone is visible and copyable',await ev(`$F.defaultView.eval('readerMarkdown()').includes('Deleted line review')&&$F.defaultView.eval('readerMarkdown()').includes('Old line')&&!$F.querySelector('[data-reader-copy]').disabled`));
+    await ev(`$F.querySelector('[data-reader-line-edit]').click();const n=$F.querySelector('#reader-line-edit');n.value='Edited deleted line';n.dispatchEvent(new ($F.defaultView.Event)('input',{bubbles:true}));$F.querySelector('[data-reader-line-save]').click()`);
+    t.check('editing an old-side note updates the original diff store',await ev(`$F.defaultView.eval('Object.values(state.manual).includes("Edited deleted line")')`));
+    await ev(`$F.querySelector('[data-reader-line-remove]').click()`);
+    t.check('removing a line note clears the copied review',await ev(`$F.defaultView.eval('readerMarkdown()')===''&&$F.querySelector('[data-reader-copy]').disabled`));
+    // Seed actual persisted classic notes, including private file and dismissed
+    // records. Reload the report so its own reader loads them normally.
+    await B.ev(`(() => {const d=document.querySelector('#journey-frame').contentDocument;
+      const t=d.defaultView.eval("(()=>{const f=files[0];const rows=parseInlineDiff(f.diff);const r=rows.find(r=>r.newNo!=null&&r.raw.slice(1).trim().length>=12&&rows.filter(x=>x.raw===r.raw).length===1);return {pr:f.pr,path:f.path,storageKey:data.storageKey,code:r.raw.slice(1),line:r.newNo}})()");
+      localStorage.setItem('review-map:'+t.storageKey+':notes',JSON.stringify([
+        {id:'line-test',scope:'line',pr:t.pr,path:t.path,side:'old',a:1,b:2,kind:'question',text:'Classic line comment'},
+        {id:'moved-test',scope:'line',pr:t.pr,path:t.path,side:'new',a:99999,b:99999,code:[t.code],kind:'question',text:'Moved comment'},
+        {id:'stale-test',scope:'line',pr:t.pr,path:t.path,side:'new',a:99998,b:99998,code:['ZZZ unavailable original code snapshot'],kind:'question',text:'Stale comment'},
+        {id:'gone-test',scope:'line',pr:t.pr,path:'removed-file.ts',side:'new',a:12,b:12,code:['removed'],kind:'question',text:'Gone comment'},
+        {id:'file-test',scope:'file',pr:t.pr,path:t.path,kind:'question',text:'Private file note'},
+        {id:'dismissed-test',scope:'line',pr:t.pr,path:t.path,side:'old',a:1,b:1,kind:'question',text:'Dismissed line note',dismissed:1}
+      ]));return true})()`);
+    await openPage(t.url(t.fixtures, 'guided', 'peer-v2-reader.html'));
+    await openPage(t.url(t.fixtures, 'guided', 'single-v2-reader.html'));
+    await ev(`$F.location.hash='#reader/decision'`);await hashIs('#reader/decision');
+    t.check('classic line notes join the review without private or dismissed notes',await ev(`(() => {const m=$F.defaultView.eval('readerMarkdown()');return m.includes('Classic line comment')&&m.includes('Old lines 1–2')&&!m.includes('Private file note')&&!m.includes('Dismissed line note')&&$F.querySelectorAll('[data-reader-line-edit]').length===4})()`));
+    t.check('moved, stale and missing locations are accurate in copied review',await ev(`(() => {const m=$F.defaultView.eval('readerMarkdown()');return m.includes('Moved from New line 99999')&&m.includes('Code at the original location changed')&&m.includes('file is no longer in the pull request')&&!m.includes('**New line 99999')})()`));
+    await ev(`$F.querySelector('[data-reader-line-edit]').click();const n=$F.querySelector('#reader-line-edit');n.value='Edited classic comment';n.dispatchEvent(new ($F.defaultView.Event)('input',{bubbles:true}));$F.querySelector('[data-reader-line-save]').click()`);
+    t.check('classic viewer receives the edited line comment immediately',await B.ev("window.reviewMapLineNotes.list()[0].text==='Edited classic comment'"));
+    await ev(`$F.querySelector('[data-reader-line-remove]').click()`);
+    t.check('classic viewer removes the line comment immediately',await B.ev("window.reviewMapLineNotes.list().length===3"));
+    await B.open(t.url(t.fixtures, 'guided', 'peer-v2-reader.html'));
     await B.open(t.url(t.fixtures, 'guided', 'single-v2-reader.html') + '#read/0');
     let outerReader = false;
     for (let i=0;i<60;i++) {

@@ -814,5 +814,23 @@ def validate_embedded(data, graph, diffs, mode=None):
         tests = [_fields(test, "test", "ref")["ref"]
                  for test in _array(story.get("tests"), "tests")]
         source["stories"].append(dict(story, tests=tests))
-    if prepare(source, graph, diffs, data["title"], data["storageKey"], mode or data.get("journey", {}).get("mode", "self")) != data:
+    expected = prepare(source, graph, diffs, data["title"], data["storageKey"], mode or data.get("journey", {}).get("mode", "self"))
+    # Source links may come from an external PR context at assembly time.
+    # Validate their shape and number before comparing the derived payload.
+    import pr_links
+    actual_prs = (data.get("journey") or {}).get("prs", [])
+    graph_prs = {pr["key"]: pr for pr in graph["prs"]}
+    for index, row in enumerate(actual_prs):
+        if "url" not in row:
+            continue
+        url = row["url"]
+        if not isinstance(url, str) or (url and pr_links.pull_url(url) != url):
+            raise ValueError("scenario-data contains an invalid PR URL")
+        graph_pr = graph_prs.get(row.get("id"), {})
+        number = pr_links.named_number(graph_pr)
+        if url and number and url.rsplit("/", 1)[1] != number:
+            raise ValueError("scenario-data PR URL does not match the PR number")
+        if index < len((expected.get("journey") or {}).get("prs", [])):
+            expected["journey"]["prs"][index]["url"] = url
+    if expected != data:
         raise ValueError("scenario-data does not match the current graph and diffs")

@@ -140,7 +140,7 @@ if(stateChanged)save()
 const labels=Object.fromEntries(prs.map(p=>[p.id,p.short||p.name||p.title||String(p.id)]))
 const prLabel=p=>p?.name||('#'+String(p?.id||''))
 const link=(route,text,cls='link',tip='')=>`<a class="${cls}" href="#${e(route)}" ${tip?'title="'+e(tip)+'"':''}>${text}</a>`
-const tag=id=>{const p=prs.find(x=>x.id===id);return link(singlePeer?'overview':'pr/'+id,e(prLabel(p||{id})),'tag',p?.title||p?.name||String(id))}
+const tag=id=>{const p=prs.find(x=>x.id===id);return safePRUrl(p?.url)?'<span class="tag">'+prReference(p)+'</span>':link(singlePeer?'overview':'pr/'+id,e(prLabel(p||{id})),'tag',p?.title||p?.name||String(id))}
 const group=(list,fn)=>list.reduce((map,v)=>{const k=fn(v)||'Other';(map[k]??=[]).push(v);return map},Object.create(null))
 const byPR=new Map(prs.map(p=>[p.id,p])),byGroup=group(stories,s=>s.group),prOf=x=>fileMap.get(typeof x==='string'?x:x?.file)?.pr,refs=stories.map((s,i)=>[...new Set([...(s.steps||[]).map(x=>x.file),...(s.tests||[]),...findings.filter(f=>(f.stories||[]).includes(i)).map(f=>f.file)].filter(Boolean))])
 const scope=(i,p)=>refs[i].filter(id=>!p||prOf(id)===p),done=ids=>ids.length>0&&ids.every(id=>state.read[id]),checked=ids=>ids.filter(id=>state.read[id]).length
@@ -169,20 +169,20 @@ function matrix(){
  const anchor=s.steps.some(x=>prOf(x)===p.id)
  const tip=s.short+' · '+prLabel(p)+' '+labels[p.id]+' · '+num(ids.length,'file')+(anchor?'':' · Related tests or findings')
  row+='<td>'+link(route,done(ids)?icon('check'):'<i></i>','cell'+(anchor?'':' test'),tip)+'</td>'
- chips+=link(route,prLabel(p)+(anchor?'':' · Related'),'tag',tip)
+ chips+=safePRUrl(p.url)?'<span class="tag">'+prReference(p)+' · '+link(route,anchor?'View':'Related','link',tip)+'</span>':link(route,e(prLabel(p))+(anchor?'':' · Related'),'tag',tip)
  }
  desktop+=`<tr><td>${title}</td>${row}</tr>`
  mobile+=`<div class="line">${title}<div class="flex">${chips}</div></div>`
  }}
  return section('Scenarios by pull request',`<div class="legend"><span><i class="dot"></i>Walkthrough</span><span><i class="dot test"></i>Tests or findings only</span><span class="done">${icon('check')}Reviewed</span></div>`)+
- `<div class="box"><table class="matrix" aria-label="Scenarios by pull request"><thead><tr><th>Scenario</th>${prs.map(p=>'<th>'+link('pr/'+p.id,e(prLabel(p)),'',p.title||p.name)+'</th>').join('')}</tr></thead><tbody>${desktop}</tbody></table><div class="matrixCompact">${mobile}</div></div>
+ `<div class="box"><table class="matrix" aria-label="Scenarios by pull request"><thead><tr><th>Scenario</th>${prs.map(p=>'<th>'+(safePRUrl(p.url)?prReference(p):link('pr/'+p.id,e(prLabel(p)),'',p.title||p.name))+'</th>').join('')}</tr></thead><tbody>${desktop}</tbody></table><div class="matrixCompact">${mobile}</div></div>
  <p class="small hint">Open a scenario for the full flow, a column heading for the pull request, or a dot for their shared changes.</p>`
 }
 const checkText=p=>String(p.verification||'No verification details are recorded.').replace(/ +([.,])/g,'$1')
 const prTitle=p=>p.short||p.name||p.title||String(p.id)
 function discussion(){
  const threads=Array.isArray(peer.discussion)?peer.discussion:[]
- return intro('PR discussion','Summaries of the original GitHub threads. Your own draft comments stay separate.',external(peer.url,'Open '+prLabel(prs[0])))+
+ return intro('PR discussion','Summaries of the original GitHub threads. Your own draft comments stay separate.',external(safePRUrl(prs[0]?.url),'Open '+prLabel(prs[0])))+
  section('From GitHub',link('findings','Suggested comments '+icon('arrow')))+(threads.length?threads.map(x=>`<div class="issue"><b>@${e(x.author||'Unknown author')}</b><p>${e(x.body||'')}</p>${external(x.url,'Read original thread')}</div>`).join(''):'<div class="panel"><p>No discussion notes are recorded for this pull request.</p></div>')
 }
 
@@ -216,7 +216,7 @@ function storyView(i,p){
  const next=stories[i+1]
  const pObj=prs.find(x=>x.id===p),pName=prLabel(pObj||{id:p})
  let html=intro(p?pName+' · '+s.short:s.title,p?'Changes in '+labels[p]+' that affect this scenario.':s.summary,meta('book',s.group)+meta('file',num(ids.length,'file'))+meta('check',checked(ids)+' reviewed'),p?link('story/'+i,'Full scenario '+icon('arrow'),'btn'):'')
- if(!singlePeer)html+=`<div class="notice"><b>${p?'Pull request':'Contributing PRs'}</b>${p?link('pr/'+p,e(pName)+' · '+e(labels[p])+icon('arrow')):related.map(q=>link('intersection/'+i+'/'+q.id,e(prLabel(q))+' · '+e(labels[q.id]),'tag')).join('')}</div>`
+ if(!singlePeer)html+=`<div class="notice"><b>${p?'Pull request':'Contributing PRs'}</b>${p?(safePRUrl(pObj?.url)?prReference(pObj)+' '+link('pr/'+p,e(labels[p])+icon('arrow')):link('pr/'+p,e(pName)+' · '+e(labels[p])+icon('arrow'))):related.map(q=>safePRUrl(q.url)?'<span class="tag">'+prReference(q)+' · '+link('intersection/'+i+'/'+q.id,e(labels[q.id]))+'</span>':link('intersection/'+i+'/'+q.id,e(prLabel(q))+' · '+e(labels[q.id]),'tag')).join('')}</div>`
  if(!p)html+=section('Before and after')+`<div class="box compare"><b>Area</b><span>Before</span><span>After</span>${s.rows.map(([a,b,c])=>`<b>${e(a)}</b><span data-col="Before">${rich(b)}</span><span data-col="After">${rich(c)}</span>`).join('')}</div><p>${rich(s.why)}</p>`
  const selected=(s.examples||[]).filter(([id])=>!p||id===p).map(([id,index])=>byPR.get(id)?.examples?.[index]).filter(Boolean)
  if(selected.length)html+=exampleSet('story',selected)
@@ -245,7 +245,7 @@ function setMenu(open){
 function searchResults(q){
  const contains=s=>s.toLowerCase().includes(q.trim().toLowerCase())
  $('#results').innerHTML=stories.map((s,i)=>contains(s.title+' '+s.short)?link('story/'+i,icon('book')+e(s.title),'line'):'').join('')+
- prs.filter(p=>contains(prLabel(p)+' '+p.title+' '+prTitle(p))).map(p=>link('pr/'+p.id,icon('branch')+e(prLabel(p))+' '+e(prTitle(p)),'line')).join('')+
+ prs.filter(p=>contains(prLabel(p)+' '+p.title+' '+prTitle(p))).map(p=>'<div class="line">'+(safePRUrl(p.url)?prReference(p)+' '+link('pr/'+p.id,e(prTitle(p)),'link'):link('pr/'+p.id,icon('branch')+e(prLabel(p))+' '+e(prTitle(p)),'line'))+'</div>').join('')+
  findings.map((f,i)=>contains(f.title)?link('findings/'+i,icon('flag')+e(f.title),'line'):'').join('')+
  files.filter(f=>contains(prLabel(prs.find(p=>p.id===f.pr)||{id:f.pr})+' '+f.path)).slice(0,40).map(f=>fileButton(f.id,icon('file')+e(prLabel(prs.find(p=>p.id===f.pr)||{id:f.pr}))+' '+e(f.path),'','new','line')).join('')||'<p>No results</p>'
 }

@@ -23,7 +23,7 @@ def render(payload):
     )))
     licence = _asset("vendor/LICENSE.highlight.js")
     scripts = "\n;\n".join(map(_asset, (
-        "app.js", "vendor/highlight.min.js", "syntax.js", "diff.js", "examples.js",
+        "pr-reference.js", "app.js", "vendor/highlight.min.js", "syntax.js", "diff.js", "examples.js",
         "review.js", "implementation.js", "journey.js",
         *(("v2.js", "verification.js") if v2 else ()),
         *(("reader-shell.js", "reader-content.js", "reader-findings.js", "reader-draft.js") if reader else ()),

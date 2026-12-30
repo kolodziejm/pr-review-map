@@ -452,7 +452,7 @@ def main() -> int:
     build_args = [f"--out={new_graph_path}", "--no-manifest"] + ([f"--previous={graph_path}"] if graph_path.is_file() else [])
     for pr in build["prs"]:
         build_args += ["--pr", pr["key"], pr["repo"], pr["range"]]
-    for flag, name in (("--name", "names"), ("--title", "titles"), ("--repo", "repos")):
+    for flag, name in (("--name", "names"), ("--title", "titles"), ("--repo", "repos"), ("--url", "urls")):
         build_args += pair_args(flag, build.get(name))
     for alias in build.get("aliases", []):
         build_args.append(f"--alias={text({'alias': alias}, 'alias')}")

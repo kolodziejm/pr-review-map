@@ -96,6 +96,27 @@ function fixture() {
     for(const [sel,value] of [['#reader-comment',comment],['#reader-private-note',note]]){
       await frameAct('(()=>{const n=d.querySelector('+JSON.stringify(sel)+');n.value='+JSON.stringify(value)+';n.dispatchEvent(new w.Event("input",{bubbles:true}));return true})()');
     }
+    await frameAct('(d.querySelector("[data-reader-decision=explain]").click(),true)');
+    await frameAct('(()=>{const n=d.querySelector("#reader-comment");n.value="Explain synthetic example only";n.dispatchEvent(new w.Event("input",{bubbles:true}));return true})()');
+    assert(await frame('w.readerMarkdown().includes("For this finding, explain only") && !w.readerMarkdown().includes('+JSON.stringify(comment)+')'));
+    // A line in the full diff can be the only additional review
+    // comment. It remains editable in My review and survives a server restart.
+    const graph=JSON.parse(fs.readFileSync(path.join(first,'graphs.json'),'utf8'));
+    const diffs=JSON.parse(fs.readFileSync(path.join(first,'diffs.json'),'utf8'));
+    const changed=graph.prs.flatMap(p=>p.nodes.flatMap(n=>(diffs[n.id]||[]).map(f=>({pr:p.key,...f}))))
+      .find(f=>f.diff?.split('\n').some(l=>l.startsWith('+')&&!l.startsWith('+++')));
+    assert(changed,'Synthetic fixture must contain an added line');
+    await frameAct('(w.openFile('+JSON.stringify(changed.pr+':'+changed.path)+',"","new"),true)');
+    await until(()=>frame('!!d.querySelector(".dialogBody [data-manual-open][data-side=new]")'),'old diff line');
+    await frameAct('(d.querySelector(".dialogBody [data-manual-open][data-side=new]").click(),true)');
+    await frameAct('(()=>{const n=d.querySelector("[data-manual-key]");n.value="Synthetic line note";n.dispatchEvent(new w.Event("input",{bubbles:true}));d.querySelector("#close").click();d.location.hash="#reader/decision";return true})()');
+    await until(()=>frame('!!d.querySelector("[data-reader-line-edit]")'),'line in My review');
+    assert(await frame('w.readerMarkdown().includes("Synthetic line note")'));
+    await frameAct('(d.querySelector("[data-reader-line-edit]").click(),true)');
+    await frameAct('(()=>{const n=d.querySelector("#reader-line-edit");n.value="Edited synthetic line note";n.dispatchEvent(new w.Event("input",{bubbles:true}));d.querySelector("[data-reader-line-save]").click();return true})()');
+    await until(()=>frame('w.readerMarkdown().includes("Edited synthetic line note")'),'edited line in review');
+    await frameAct('(d.location.hash="#reader/review/1",true)');
+    await until(()=>frame('d.location.hash==="#reader/review/1"'),'resume finding before restart');
     await until(()=>ev('document.querySelector("[data-web-save-status]")?.dataset.kind==="saved"'),'save status');
     await until(async()=>JSON.stringify(await json(base+'/api/reviews/'+review.id+'/state')).includes(note),'SQLite save');
     cli('stop'); running=false;
@@ -108,8 +129,15 @@ function fixture() {
     await shot('library-desktop');
     await click('.continue .primary');
     await until(()=>frame('d.location.hash==="#reader/review/1"&&!!d.querySelector("[data-reader-decision=question]")'),'resume finding');
-    assert.equal(await frame('d.querySelector("#reader-comment").value'),comment);
+    assert.equal(await frame('d.querySelector("#reader-comment").value'),'Explain synthetic example only');
     assert.equal(await frame('d.querySelector("#reader-private-note").value'),note);
+    await frameAct('(d.location.hash="#reader/decision",true)');
+    await until(()=>frame('!!d.querySelector("[data-reader-line-remove]")'),'persisted line note');
+    assert(await frame('w.readerMarkdown().includes("Edited synthetic line note")'));
+    await frameAct('(d.querySelector("[data-reader-line-remove]").click(),true)');
+    assert(!(await frame('w.readerMarkdown().includes("Edited synthetic line note")')));
+    await frameAct('(d.location.hash="#reader/review/1",true)');
+
     await browser.open(base+review.reviewUrl+'#reader/review/0');
     await until(()=>frame('d.location.hash==="#reader/review/0"&&!!d.querySelector(".reader-work")'),'explicit finding link overrides saved route');
     const exported=await fetch(base+review.exportUrl);

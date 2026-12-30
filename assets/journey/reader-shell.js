@@ -35,7 +35,7 @@ function readerHeader(route){
    ['review','Findings',!findings[state.readerCursor.finding]||!readerActive(findings[state.readerCursor.finding])?'review':'review/'+state.readerCursor.finding],['decision','My review','decision']]
  const count=readerReviewCount()
  return '<header class="rm-bar"><div class="rm-brand">'+icon('logo')+'<b>Review map</b><span>'+e(data.repository||'Pull request review')+'</span></div>'+
- '<nav class="rm-nav" aria-label="Review stages">'+nav.map(([key,label,target])=>'<a '+(route===key?'aria-current="page"':'')+' href="#'+readerRoute(target)+'" aria-label="'+e(key==='decision'?label+', '+count+' comments added':label)+'">'+readerIcon(key)+e(label)+
+ '<nav class="rm-nav" aria-label="Review stages">'+nav.map(([key,label,target])=>'<a '+(route===key?'aria-current="page"':'')+' href="#'+readerRoute(target)+'" aria-label="'+e(key==='decision'?label+', '+count+' comment'+(count===1?'':'s')+' added':label)+'">'+readerIcon(key)+e(label)+
  (key==='decision'?'<span class="reader-nav-count" aria-hidden="true">'+count+'</span>':'')+'</a>').join('')+'</nav>'+
  '<button type="button" class="plain" data-full-report>'+icon('file')+' Full report</button></header>'
 }

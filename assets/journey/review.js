@@ -77,7 +77,7 @@ function findingsPage() {
   const verdict = peer ? [
     '<section class="peer-verdict panel">',
       '<div class="between"><div><span class="eyebrow">' + icon("check") + ' Suggested verdict</span><h2>' + e(peer.recommendation || "No suggestion") + '</h2></div>',
-      external(peer.url, "Open pull request"),
+      external(safePRUrl(prs[0]?.url), "Open pull request"),
       '</div>',
       '<p>' + rich(peer.reason || peer.description || "") + '</p>',
       verdictControl,
@@ -176,7 +176,7 @@ function buildDraftMarkdown() {
   const verdict = state.verdict || "Comment";
   if(peer) lines.push("", "**Verdict: " + verdict + "**");
   if (peer && prs.length > 1) lines.push("", data.title, "", ...prs.map(p => "- " + prLabel(p) + " · " + p.title));
-  else if (peer) lines.push("", (peer.repo || "") + " " + (pr.name || pr.id || "") + (peer.url ? " — " + peer.url : ""));
+  else if (peer) lines.push("", (peer.repo || "") + " " + (pr.name || pr.id || "") + (safePRUrl(pr.url) ? " — " + safePRUrl(pr.url) : ""));
 
   const comments = !peer ? [] : findings.filter((f) => {
     const included = state.included[f.id] !== undefined ? state.included[f.id] : false;

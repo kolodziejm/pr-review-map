@@ -280,3 +280,14 @@
 .ctx-intro .ctx-impact {margin:14px 0 18px}
 .rm-reader .vr-result {margin:14px 0;padding:13px 15px}
 .rm-reader .vr-result .vr-details>div:first-child dt {color:var(--text)}
+
+/* Keep review comments together and let the local actions wrap as a group. */
+.rm-page .reader-decisions.lab-decisions {display:flex;flex-wrap:wrap;gap:8px}
+.rm-page .reader-choice-group {display:flex;gap:8px;min-width:0}
+.rm-page .reader-choice-comments {flex:3 1 390px}
+.rm-page .reader-choice-local {flex:2 1 260px}
+.rm-page .reader-choice-group .lab-btn {flex:1 1 0;white-space:nowrap;padding-inline:8px}
+@media(max-width:370px) {
+ .rm-page .reader-choice-comments {flex-wrap:wrap;flex-basis:100%}
+ .rm-page .reader-choice-comments .lab-btn {flex:1 1 110px}
+}

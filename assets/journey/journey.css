@@ -132,3 +132,7 @@
 .snip{width:100%;max-width:100%;min-width:0;contain:inline-size}
 .impl-walkthrough,.impl-step,#implementation,#content,#content>article{min-width:0;max-width:100%}
 #content>article{max-width:1120px}
+/* Keep the GitHub link separate from the local walkthrough navigation. */
+.j-pr-pair,.j-nav-pair{display:flex;align-items:center;gap:.45rem}
+.j-nav-pair .j-nav{flex:1;min-width:0}
+.j-nav-pair>.pr-reference{font-size:.85em;margin-right:.45rem}

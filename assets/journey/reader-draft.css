@@ -92,3 +92,7 @@
 .reader-draft .reader-stale-draft {border-bottom:1px solid var(--line);padding:10px 0}
 .reader-draft .reader-stale-draft summary {cursor:pointer;color:var(--brand);font-weight:550}
 .reader-draft .reader-stale-text {min-height:110px;width:100%;margin-top:5px}
+
+.reader-draft .my-finding {margin:8px 0 12px;overflow-wrap:anywhere}
+.reader-draft .my-finding strong {font-size:16px}
+.reader-draft .my-finding p {font-size:14px;color:var(--subtle);margin:3px 0 0;line-height:1.5}

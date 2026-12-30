@@ -102,6 +102,7 @@ import manifest  # noqa: E402
 import pr_context  # noqa: E402
 import scenarios  # noqa: E402
 import journey_assets  # noqa: E402
+import pr_links  # noqa: E402
 import screens  # noqa: E402
 import tours  # noqa: E402
 
@@ -291,7 +292,7 @@ def with_progress(head: str, block: str) -> str:
     return head if not (found and block) else head[:found.end()] + "\n" + block + head[found.end():]
 
 
-def merge_order(graph: dict, strings: dict, small: bool = False) -> str:
+def merge_order(graph: dict, strings: dict, small: bool = False, contexts: dict | None = None, urls: dict | None = None) -> str:
     """The generated header section: one line per PR in merge order (key, name, title, tip, files, +/-), from graphs.json,
     with the PR's authored `summary` (overlay `summaries`) under it when it has one. The name links to the PR's section,
     `id="pr-KEY"` in the narrative (the whole row follows the link); a small change has no such section, so its link goes to
@@ -309,8 +310,14 @@ def merge_order(graph: dict, strings: dict, small: bool = False) -> str:
         summary = entry.get("summary")
         text = f'\n<p class="sum">{html.escape(summary)}</p>' if isinstance(summary, str) and summary.strip() else ""
         target = "graph" if small else f"pr-{key}"
+        name = html.escape(str(entry.get("name") or key))
+        context = ((contexts or {}).get(key) or (None, {}))[1]
+        url = (urls or {}).get(key) or pr_links.resolve(entry, context)
+        name_link = (f'<a class="pr-source" href="{html.escape(url, quote=True)}" target="_blank" rel="noopener noreferrer"><strong>{name}</strong></a> '
+                     f'<a class="mo-link" href="#{html.escape(target, quote=True)}" aria-label="Read {name} in the report">↗</a>'
+                     if url else f'<a class="mo-link" href="#{html.escape(target, quote=True)}"><strong>{name}</strong></a>')
         return (f'<span class="tag c-{key}">{html.escape(key)}</span> '
-                f'<a class="mo-link" href="#{html.escape(target, quote=True)}"><strong>{html.escape(str(entry.get("name") or key))}</strong></a>{title} '
+                f'{name_link}{title} '
                 + merge_order_meta(strings, entry.get("tip", ""), counts) + text)
 
     for pr in graph["prs"]:
@@ -513,6 +520,11 @@ def with_scenarios(template: str, values: dict, path: Path, graph: dict, diffs: 
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         payload = scenarios.prepare(data, graph, diffs, config["title"], config["storageKey"], config["mode"])
+        links = {p["key"]: p.get("url", "") for p in config["prs"]}
+        journey = payload.get("journey") or {}
+        for pr in journey.get("prs", []):
+            pr["url"] = links.get(pr["id"], "")
+
     except (OSError, ValueError) as error:
         raise SystemExit(f"--scenarios {path}: {error}") from error
     doc_end = values["DOC_END"]
@@ -548,15 +560,14 @@ def render(args):
     must, spot = (len(re.findall(r"<li>", "".join(re.findall(rf'<div class="b-group" data-b="{name}">.*?</div>', budget, re.DOTALL)))) for name in ("must", "spot"))
     head = with_progress(head, progress_html(strings, len(re.findall(r'<li\b[^>]*\bid="risk-[^"]*"', head)),
                                              len(re.findall(r'<li\b[^>]*\bid="dec-[^"]*"', head + body)), must, spot, args.mode))
-    head = "\n\n".join(part for part in (head, budget, merge_order(graph, strings, size == "small")) if part)
-
     prs = []
     pr_css = []
     for index, pr in enumerate(graph["prs"]):
         color = pr.get("color") or f"var(--pal-{index % 8 + 1})"
         if not isinstance(color, str) or not COLOR.fullmatch(color):
             raise SystemExit(f"PR {pr['key']}: color {color!r} must be var(--pal-1..8), a hex colour, or a colour name")
-        prs.append({"key": pr["key"], "name": pr.get("name", pr["key"]), "title": pr.get("title", ""),
+        context = recorded.get(pr["key"], (None, {}))[1]
+        prs.append({"url": pr_links.resolve(pr, context), "key": pr["key"], "name": pr.get("name", pr["key"]), "title": pr.get("title", ""),
                     "repo": pr.get("repo", ""), "base": pr.get("base", ""), "tip": pr.get("tip", ""), "color": color})
         pr_css.append(f".c-{pr['key']}{{--c:{color}}}")
     first = {pr["key"]: prs[i]["color"] for i, pr in enumerate(graph["prs"])}
@@ -564,6 +575,14 @@ def render(args):
         pr_css.append(f".c-{parent['key']}{{--c:{first[parent['parts'][0]]}}}")
     storage_key = args.storage_key or re.sub(r"[^a-z0-9]+", "-", args.title.lower()).strip("-")[:60] or "review"
     config = {"lang": args.lang, "title": args.title, "storageKey": storage_key, "target": args.target, "mode": args.mode, "strings": strings, "prs": prs}
+    if args.scenarios and len(prs) == 1:
+        authored = json.loads(args.scenarios.read_text(encoding="utf-8"))
+        peer = (authored.get("journey") or {}).get("peer")
+        if isinstance(peer, dict):
+            pr = next(p for p in graph["prs"] if p["key"] == prs[0]["key"])
+            prs[0]["url"] = pr_links.resolve(pr, recorded.get(pr["key"], (None, {}))[1], peer)
+    head = "\n\n".join(part for part in (head, budget, merge_order(
+        graph, strings, size == "small", recorded, {p["key"]: p["url"] for p in prs})) if part)
     if previous is not None:
         config["previous"] = previous
     if contexts:

@@ -236,8 +236,8 @@ and the final tip. Do not infer success from a command name or PR description.
 
 ## Reader choices and exports
 
-In both modes, choosing Question, Suggested fix or an alternative includes its
-editable comment in My review. Save for later and Dismiss leave it out. Private notes
+In both modes, choosing Question, Suggested fix, Explain simply or an alternative includes its
+editable comment in My review. Explain simply asks for a concrete example and waits for a decision before changes. Save for later and Dismiss leave it out. Private notes
 remain local and never enter the copied review. My review groups comments by PR and
 file and copies them as Markdown. Verification prompts can be copied separately
 for an agent to run against the reviewed revision. Copying never posts a review

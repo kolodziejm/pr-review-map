@@ -86,6 +86,21 @@ function prText(review) {
     return number && title.includes(number) ? title : [number, title].filter(Boolean).join(' ');
   }).filter(Boolean).join(' · ');
 }
+function prMetadataHtml(review) {
+  const prs = Array.isArray(review.prs) ? review.prs : [];
+  return prs.map(pr => {
+    const number = Number.isSafeInteger(pr?.number) && pr.number > 0 ? '#' + pr.number : '';
+    const url = typeof pr?.url === 'string' && /^https:\/\/github\.com\/[A-Za-z0-9_][A-Za-z0-9_.-]*\/[A-Za-z0-9_][A-Za-z0-9_.-]*\/pull\/[1-9][0-9]*$/.test(pr.url) &&
+      pr.url.endsWith('/' + pr.number) ? pr.url : '';
+    const ref = url && number ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(number) + '</a>' : esc(number);
+    const title = String(pr?.title || '');
+    if (prs.length > 1) return ref || esc(title);
+    const at = number ? title.indexOf(number) : -1;
+    if (at >= 0 && !/[0-9]/.test(title[at + number.length] || ''))
+      return esc(title.slice(0, at)) + ref + esc(title.slice(at + number.length));
+    return [ref, esc(title)].filter(Boolean).join(' · ');
+  }).filter(Boolean).join(' · ');
+}
 function prSearch(review) {
   return (Array.isArray(review.prs) ? review.prs : []).map(pr => [pr?.number,pr?.title].join(' ')).join(' ');
 }
@@ -93,7 +108,7 @@ function metadata(review) {
   const items = [];
   if (review.repository) items.push(icon('branch') + '<span>' + esc(review.repository) + '</span>');
   const prs = prText(review);
-  if (prs) items.push(icon('file') + '<span title="' + esc(prSearch(review)) + '">' + esc(prs) + '</span>');
+  if (prs) items.push(icon('file') + '<span title="' + esc(prSearch(review)) + '">' + prMetadataHtml(review) + '</span>');
   const date = dateLabel(review.updatedAt || review.createdAt);
   if (date) items.push(icon('clock') + '<span title="' + esc(review.updatedAt || review.createdAt) + '">' + 'Updated ' + esc(date) + '</span>');
   return '<div class="meta">' + items.map(item => '<span>' + item + '</span>').join('') + '</div>';

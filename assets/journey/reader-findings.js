@@ -11,6 +11,7 @@ const readerFindingGlyph = k => {
     plus:'<path d="M12 5v14M5 12h14"/>',
     check:'<path d="m5 12 4 4 10-10"/>',
     info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.4"/>',
+    explain:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.4"/>',
     fix:'<path d="M15 5 19 9M3 21l5-1 13-13a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L4 16z"/>',
     question:'<path d="M8 9a4 4 0 1 1 5 4l-1 1v1m0 3v.2"/><circle cx="12" cy="12" r="10"/>'
   }
@@ -57,6 +58,7 @@ function readerText(f,mode){
  if(item.text[mode]!==undefined)return item.text[mode]
  if(mode==='question')return g.question||''
  if(mode==='fix')return g.request||''
+ if(mode==='explain')return 'I don’t understand this finding yet. Please explain it in plain language using one concrete example. Show the input, the action, the expected result and the actual or possible result, and why it matters. Explain only for now and wait for my decision.'
  const i=Number(mode.slice(3))
  return g.alternatives[i]||f.alternatives?.[i]?.action||''
 }
@@ -98,7 +100,7 @@ function readerVerificationHistory(){
  '<p>These candidates are excluded from active findings and My review.</p>'+rows.map(r=>{
    const original=findings.findIndex(f=>f.id===r.duplicateOf&&readerActive(f))
    return '<details class="vr-history-row"><summary><span class="vr-badge">'+e(readerOutcomeNames[r.outcome]||r.outcome)+'</span> '+e(r.title)+'</summary>'+
-    (byPR.has(r.pr)?'<p>'+e(prLabel(byPR.get(r.pr)))+'</p>':'')+readerRecordDetails(r)+(r.duplicateOf?'<p>Original: '+(original>=0?'<a href="#reader/review/'+original+'">'+e(findings[original].title)+'</a>':e(r.duplicateOf))+'</p>':'')+'</details>'
+    (byPR.has(r.pr)?'<p>'+prReference(byPR.get(r.pr))+'</p>':'')+readerRecordDetails(r)+(r.duplicateOf?'<p>Original: '+(original>=0?'<a href="#reader/review/'+original+'">'+e(findings[original].title)+'</a>':e(r.duplicateOf))+'</p>':'')+'</details>'
  }).join('')+'</details>'
 }
 function readerFindingOrder(){
@@ -257,7 +259,7 @@ function readerFindingRail(i,list){
  readerPROrder().map(p=>{
    const group=list.filter(({item})=>readerActive(item)&&readerFindingPr(item)===p.id)
    if(!group.length)return ''
-   return '<details class="rail-group" '+(p.id===active?'open':'')+'><summary>'+e(prLabel(p))+' · '+e(p.short||p.title)+'</summary>'+
+   return '<details class="rail-group" '+(p.id===active?'open':'')+'><summary>'+prReference(p)+' · '+e(p.short||p.title)+'</summary>'+
     group.map(({item:f,i:n})=>{const status=readerItem(f).status
       return '<div class="ctx-row-wrap"><a href="#reader/review/'+n+'" class="reader-row lab-row lab-'+e(status)+(i===n?' active':'')+'" '+(i===n?'aria-current="page"':'')+'><span aria-label="'+e(status)+'">'+glyph(status)+'</span>'+readerContextRow(f)+'</a>'+readerRowLabels(f)+'</div>'
     }).join('')+'</details>'
@@ -285,20 +287,21 @@ function readerFindingEvidence(f){
 }
 function readerFindingComposer(f){
  const item=readerItem(f),mode=item.mode||'',active=['later','dismissed'].includes(item.status)?item.status:mode,glyph=readerFindingGlyph
- const choices=[['question','Question','question'],['fix','Suggested fix','fix'],['later','Save for later','later'],['dismissed','Dismiss','dismissed']]
- const buttons='<div class="reader-decisions lab-decisions" role="group" aria-label="Review decision">'+choices.map(([key,label,icon])=>'<button type="button" class="reader-choice lab-btn" data-reader-decision="'+key+'" aria-pressed="'+(active===key)+'">'+glyph(icon)+'<span>'+label+'</span></button>').join('')+'</div>'
+ const choices=[['question','Question','question'],['fix','Suggested fix','fix'],['explain','Explain simply','explain'],['later','Save for later','later'],['dismissed','Dismiss','dismissed']]
+ const choiceButton=([key,label,icon])=>'<button type="button" class="reader-choice lab-btn" data-reader-decision="'+key+'" aria-pressed="'+(active===key)+'">'+glyph(icon)+'<span>'+label+'</span></button>'
+ const buttons='<div class="reader-decisions lab-decisions" role="group" aria-label="Review decision"><div class="reader-choice-group reader-choice-comments">'+choices.slice(0,3).map(choiceButton).join('')+'</div><div class="reader-choice-group reader-choice-local">'+choices.slice(3).map(choiceButton).join('')+'</div></div>'
  const clear='<button type="button" class="reader-clear lab-btn" data-reader-decision="open">Clear decision</button>'
  const nav='<a href="#reader/decision">My review '+glyph('arrow')+'</a>'
  let info='',editor=''
  if(item.status==='later'||item.status==='dismissed'){
    info='<p>'+(item.status==='later'?'Saved for later locally. No comment is included.':'Dismissed. No comment is included.')+' '+nav+'</p>'+clear
  }else if(!mode){
-   info='<p>Questions and suggested fixes go straight to My review.</p>'
+   info='<p>Questions, suggested fixes and explanation requests go straight to My review.</p>'
  }else{
    const body=readerText(f,mode),included=!!body.trim()
    editor='<div class="reader-editor lab-editor"><div class="reader-editor-head lab-editor-head"><span class="reader-inclusion lab-inclusion">'+
     (included?glyph('check')+'<a href="#reader/decision">Included in My review</a>':'Not included · Enter a comment to add it to My review.')+'</span>'+clear+'</div>'+
-    '<label for="reader-comment">'+e(mode==='question'?'Question':mode==='fix'?'Suggested fix':'Alternative')+' for the author · '+e(readerPRName(readerFindingPr(f)))+'</label>'+
+    '<label for="reader-comment">'+e(mode==='question'?'Question':mode==='fix'?'Suggested fix':mode==='explain'?'Explain simply':'Alternative')+(mode==='explain'?' · ':' for the author · ')+e(readerPRName(readerFindingPr(f)))+'</label>'+
     '<textarea id="reader-comment" rows="4">'+e(body)+'</textarea><small>Edits are saved automatically.</small>'+
     (item.recovered?.[mode]?'<button type="button" class="reader-recover lab-btn lab-recover" data-reader-decision="recover">Restore unsaved edit</button>':'')+'</div>'
  }
@@ -315,7 +318,7 @@ function readerReview(index){
    '<button type="button" class="lab-btn lab-outline" data-reader-decision="alt'+n+'">'+(item.mode==='alt'+n&&readerIncluded(f)?'Included in My review':f.alternatives.length>1?'Use this option':'Use this alternative')+'</button></div>').join('')
  const rec=f.recommendation||f.why,context=readerFindingContext(f)
  return '<div class="reader-findings-page">'+readerVerificationSummary()+readerVerificationHistory()+'<div class="reader-finding-layout lab-page">'+readerFindingRail(i,list)+'<article class="reader-finding lab-review'+(context?' ctx-finding':'')+'" data-reader-finding="'+i+'">'+
-  (context?'<div class="ctx-intro ctx-title"><div class="ctx-kicker">'+e(readerPRName(readerFindingPr(f)))+' <span aria-hidden="true">/</span> '+e(byPR.get(readerFindingPr(f))?.short||'')+'</div><h1>'+e(f.title)+'</h1></div>'+readerContextIntro(f,context):'<div class="eyebrow">'+e(readerPRName(readerFindingPr(f)))+' · '+e(f.when||f.kind)+' <span class="reader-severity">'+e(f.level||f.kind)+'</span></div><h1>'+rich(f.title)+'</h1>'+(readerRecord(f)&&f.context?'<p class="lead">'+rich(f.context)+'</p>':'')+readerVerificationResult(f)+readerDetailLabels(f))+readerFindingEvidence(f)+
+  (context?'<div class="ctx-intro ctx-title"><div class="ctx-kicker">'+prReference(readerFindingPr(f))+' <span aria-hidden="true">/</span> '+e(byPR.get(readerFindingPr(f))?.short||'')+'</div><h1>'+e(f.title)+'</h1></div>'+readerContextIntro(f,context):'<div class="eyebrow">'+prReference(readerFindingPr(f))+' · '+e(f.when||f.kind)+' <span class="reader-severity">'+e(f.level||f.kind)+'</span></div><h1>'+rich(f.title)+'</h1>'+(readerRecord(f)&&f.context?'<p class="lead">'+rich(f.context)+'</p>':'')+readerVerificationResult(f)+readerDetailLabels(f))+readerFindingEvidence(f)+
   '<section class="reader-recommendation lab-rec"><h2>'+(f.recommendation?'Recommendation':'Decision to make')+'</h2><p>'+rich(rec||f.body)+'</p>'+
    (f.recommendation&&f.why?'<p class="lab-why">'+rich(f.why)+'</p>':'')+
    (alternatives?'<details class="reader-alternatives lab-alts" '+(item.mode?.startsWith('alt')?'open':'')+'><summary>'+glyph('down')+'Compare '+(f.alternatives.length===1?'another approach':f.alternatives.length+' approaches')+'</summary>'+alternatives+'</details>':'')+'</section>'+
@@ -365,7 +368,7 @@ document.addEventListener('click',ev=>{
    if(!body)return
    item.text ||= {};item.text[mode]=body;delete item.recovered[mode]
    item.status=body.trim()?'added':'open';item.added=body.trim()?{mode,body:body.trim()}:null
- }else if(['question','fix'].includes(action)||/^alt\d+$/.test(action)){
+ }else if(['question','fix','explain'].includes(action)||/^alt\d+$/.test(action)){
    readerChoose(f,action)
  }else if(['later','dismissed','open'].includes(action)){
    item.status=action;item.added=null;delete item.mode

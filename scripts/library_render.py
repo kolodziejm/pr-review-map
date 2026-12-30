@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 
 sys.dont_write_bytecode = True
 import assemble  # noqa: E402
+import pr_links  # noqa: E402
 import pr_context  # noqa: E402
 import screens  # noqa: E402
 
@@ -256,6 +257,8 @@ def bundle_metadata(bundle):
     graph = bundle["graph"]
     scenarios = bundle.get("scenarios") or {}
     contexts = bundle.get("contexts") or {}
+    journey = scenarios.get("journey") or {}
+    peer = journey.get("peer") if len(graph["prs"]) == 1 else None
     prs = []
     for pr in graph["prs"]:
         context = contexts.get(pr["key"]) or {}
@@ -269,7 +272,7 @@ def bundle_metadata(bundle):
         if type(number) is not int:
             match = re.search(r"#(\d+)\b", str(pr.get("name") or "") + " " + str(pr.get("title") or ""))
             number = int(match[1]) if match else None
-        prs.append({"number": number, "title": pr.get("title") or pr.get("name") or pr["key"],
+        prs.append({"number": number, "url": pr_links.resolve(pr, context, peer), "title": pr.get("title") or pr.get("name") or pr["key"],
                     "repo": repo, "head": pr.get("tip") or ""})
     repos = {pr["repo"] for pr in prs if pr["repo"]}
     return {
