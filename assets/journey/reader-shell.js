@@ -29,27 +29,24 @@ function readerDiff(anchor,label='Show implementation'){
 const readerVerdicts=()=>state.readerVerdicts||(state.readerVerdicts=Object.create(null))
 const readerFindingPr=f=>fileMap.get(f.file)?.pr
 const readerDone=f=>readerItem(f).status!=='open'
-function readerHeader(route){
- const resume=state.readerCursor.story??data.v2.reader.chapters[0]?.story??0
- const nav=[['overview','Overview','overview'],['read','Understand','read/'+resume],
-   ['review','Findings',!findings[state.readerCursor.finding]||!readerActive(findings[state.readerCursor.finding])?'review':'review/'+state.readerCursor.finding],['decision','My review','decision']]
- const count=readerReviewCount()
- return '<header class="rm-bar"><div class="rm-brand">'+icon('logo')+'<b>Review map</b><span>'+e(data.repository||'Pull request review')+'</span></div>'+
- '<nav class="rm-nav" aria-label="Review stages">'+nav.map(([key,label,target])=>'<a '+(route===key?'aria-current="page"':'')+' href="#'+readerRoute(target)+'" aria-label="'+e(key==='decision'?label+', '+count+' comment'+(count===1?'':'s')+' added':label)+'">'+readerIcon(key)+e(label)+
- (key==='decision'?'<span class="reader-nav-count" aria-hidden="true">'+count+'</span>':'')+'</a>').join('')+'</nav>'+
- '<button type="button" class="plain" data-full-report>'+icon('file')+' Full report</button></header>'
-}
+function readerHeader(){return readerWorkspaceHeader()}
 const readerPROrder=()=>[...new Set([...readerGroups.map(g=>g.id),...prs.map(p=>p.id)])].map(id=>byPR.get(id)).filter(Boolean)
 function readerPage(route){
- const [_,section,arg]=route.split('/'), i=Number(arg)
+ const parts=route.split('/'),section=parts[1],arg=parts[2],i=Number(arg)
  const validStory=section==='story'&&stories[i]&&data.v2.reader.chapters.some(c=>c.story===i)
  const validReview=section==='review'&&findings[i]&&readerActive(findings[i])
- const page=validStory?'read':section==='review'?'review':section==='decision'?'decision':'overview'
- if(validStory){state.readerCursor.story=i;save()}
- if(validReview){state.readerCursor.finding=i;save()}
- const body=validStory?readerStory(i):page==='review'?readerReview(validReview?i:undefined):page==='decision'?readerDecision():readerOverview()
- return {name:page==='read'?stories[i].title:page==='review'?'Review findings':page==='decision'?'Review decisions':'Overview',
- html:'<div class="rm-reader">'+readerHeader(page)+'<div class="rm-page">'+body+'</div></div>'}
+ let name='Workspace',body
+ if(validStory){
+   state.readerCursor.story=i;save();name=stories[i].title
+   body=readerStory(i,data.v2.reader.chapters.find(c=>c.story===i)?.pr)
+ }else if(section==='review'&&!validReview){name='Findings';body=readerWorkspaceFindings()}
+ else if(section==='review'){
+   if(validReview){state.readerCursor.finding=i;save()}
+   name='Review findings';body=readerReview(validReview?i:undefined)
+ }else if(section==='decision'){name='My review';body=readerDecision()}
+ else if(!section){name='Now';body=readerWorkspaceNow()}
+ else{body=readerWorkspacePage(section,parts);name=section==='change'?wsLabel(byPR.get(wsDecode(arg))):section}
+ return {name,html:'<div class="rm-reader ws-reader">'+readerWorkspaceSidebar()+'<div class="ws-main">'+readerHeader()+'<div class="rm-page">'+body+'</div></div></div>'}
 }
 document.addEventListener('click',ev=>{
  const el=ev.target.closest('[data-reader-read]')

@@ -18,7 +18,7 @@ def render(payload):
     styles = "\n".join(map(_asset, (
         "style.css", "journey.css", "examples.css",
         *(("v2.css",) if v2 else ()),
-        *(("reader-shell.css", "reader.css", "reader-findings.css", "reader-draft.css") if reader else ()),
+        *(("reader-shell.css", "reader.css", "reader-findings.css", "reader-draft.css", "workspace.css") if reader else ()),
         *(("verification.css",) if v2 else ()),
     )))
     licence = _asset("vendor/LICENSE.highlight.js")
@@ -26,7 +26,7 @@ def render(payload):
         "pr-reference.js", "app.js", "vendor/highlight.min.js", "syntax.js", "diff.js", "examples.js",
         "review.js", "implementation.js", "journey.js",
         *(("v2.js", "verification.js") if v2 else ()),
-        *(("reader-shell.js", "reader-content.js", "reader-findings.js", "reader-draft.js") if reader else ()),
+        *(("reader-shell.js", "reader-content.js", "reader-findings.js", "reader-draft.js", "workspace.js") if reader else ()),
     )))
     # Highlight.js has a literal HTML comment opener in its XML grammar.
     scripts = scripts.replace("<!--", r"\x3c!--")

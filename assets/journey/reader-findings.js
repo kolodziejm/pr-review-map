@@ -58,6 +58,7 @@ function readerText(f,mode){
  if(item.text[mode]!==undefined)return item.text[mode]
  if(mode==='question')return g.question||''
  if(mode==='fix')return g.request||''
+ if(/^choice\d+$/.test(mode))return f.workspace?.choices?.[Number(mode.slice(6))]?.comment||''
  if(mode==='explain')return 'I don’t understand this finding yet. Please explain it in plain language using one concrete example. Show the input, the action, the expected result and the actual or possible result, and why it matters. Explain only for now and wait for my decision.'
  const i=Number(mode.slice(3))
  return g.alternatives[i]||f.alternatives?.[i]?.action||''
@@ -134,14 +135,33 @@ function readerContextMark(kind){
  }
  return '<svg class="ctx-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[kind]+'"/></svg>'
 }
+// A sequence reads from top to bottom. Choice comparisons remain separate from
+// the editable answer that the reviewer can include in My review.
 function readerContextIntro(f,c){
- const choices=c.choices?.length?'<dl class="ctx-settings">'+c.choices.map(([name,meaning])=>'<div><dt>'+e(name)+'</dt><dd>'+e(meaning)+'</dd></div>').join('')+'</dl>':''
- const rows=c.example.map(([action,result],i)=>'<li><span class="ctx-num" aria-hidden="true">'+(i+1)+'</span><div class="ctx-action">'+e(action)+'</div><div class="ctx-result">'+e(result)+'</div></li>').join('')
- const impact=f.level?e(f.level)+' potential impact':'Decision needed'
- const consequence='<div class="ctx-impact"><div>'+readerContextMark('flag')+'<strong>'+impact+'</strong>'+(f.when?'<span>'+e(f.when)+'</span>':'')+'</div><p>'+e(c.impact)+'</p></div>'
- return '<div class="ctx-intro"><p class="ctx-goal">'+e(c.goal)+'</p>'+readerVerificationResult(f)+consequence+
-   readerDetailLabels(f)+choices+
-   '<section class="ctx-case"><h2>'+e(c.exampleTitle||'Example')+'</h2><ol>'+rows+'</ol></section></div>'
+ const trigger=c?.trigger||f.context
+ const impact=f.workspace?.consequence||c?.impact||f.body
+ const additional=[c?.impact,f.body].filter((v,i,a)=>typeof v==='string'&&v.trim()&&v!==impact&&v!==trigger&&a.indexOf(v)===i)
+ const choices=c?.choices?.length?'<section class="reader-comparison"><h3>Compare the options</h3><dl class="ctx-settings">'+c.choices.map(([name,meaning])=>'<div><dt>'+e(name)+'</dt><dd>'+e(meaning)+'</dd></div>').join('')+'</dl></section>':''
+ const rows=Array.isArray(c?.example)?c.example.filter(a=>Array.isArray(a)&&a.length===2):[]
+ const exampleTitle=readerSameHeading(c?.exampleTitle,f.workspace?.title||f.title)?'Example':c?.exampleTitle||'Concrete example'
+ const example=rows.length?'<section class="ctx-case reader-case"><h2>'+e(exampleTitle)+'</h2><ol>'+rows.map(([action,result],i)=>'<li><span class="ctx-num" aria-hidden="true">'+(i+1)+'</span><div><div class="ctx-action">'+e(action)+'</div><div class="ctx-result">'+e(result)+'</div></div></li>').join('')+'</ol></section>':''
+ return '<div class="reader-case-intro">'+(c?.goal?'<p class="ctx-goal">'+e(c.goal)+'</p>':'')+
+   '<section class="reader-consequence"><h2>What could happen</h2>'+(trigger?'<p>'+rich(trigger)+'</p>':'')+
+   (impact?'<p><b>Impact</b> · '+rich(impact)+'</p>':'')+additional.map(v=>'<p>'+rich(v)+'</p>').join('')+'</section>'+example+choices+'</div>'
+}
+function readerScope(f){
+ const g=readerGuide(f),c=f.reviewGuide?.context||{},record=readerRecord(f)
+ const label=record?readerOutcomeNames[record.outcome]||record.outcome:c.evidence||g.status
+ const proof=record?.evidence||c.proof||f.evidenceDetail
+ const limit=g.limit
+ return '<section class="reader-scope"><h2>What was checked</h2>'+
+   (label?'<p class="reader-scope-label">'+e(label)+'</p>':'')+
+   (!record&&g.status&&g.status!==label?'<p>'+rich(g.status)+'</p>':'')+
+   (proof?'<p>'+rich(proof)+'</p>':'')+
+   (limit?'<p><b>Limits</b> · '+rich(limit)+'</p>':'')+
+   (record?'<details class="reader-scope-more"><summary>Verification evidence and revisions</summary>'+readerRecordDetails(record,true)+'</details>':'')+
+   (readerFindingContext(f)?'<details class="reader-context-more"><summary>Explain evidence labels</summary>'+readerDetailLabels(f)+'</details>':'')+
+   (readerFindingContext(f)?'':'<div class="lab-source">'+readerDiff(f,'Inspect code · '+(fileMap.get(f.file)?.path||f.file).split('/').pop()+':'+f.line)+'</div>')+'</section>'
 }
 // Evidence describes the scope of a check, never the severity or frequency of a risk.
 function readerFindingLabels(f){
@@ -266,7 +286,7 @@ function readerFindingRail(i,list){
  }).join('')+'</details><a class="reader-queue lab-queue" href="#reader/decision">'+glyph('added')+'My review <b>'+readerReviewCount()+'</b></a></aside>'
 }
 function readerFindingEvidence(f){
- const g=readerGuide(f),glyph=readerFindingGlyph
+ const g=readerGuide(f),glyph=readerFindingGlyph,context=readerFindingContext(f)
  const maxSpan=g.timeline?.length===2?Math.max(...g.timeline.map(row=>Number(row.span)||1)):0
  const timeline=maxSpan?'<div class="reader-timeline lab-dates">'+g.timeline.map(row=>
    '<div><span>'+e(row.label)+'</span><div class="lab-axis"><strong>'+e(row.start)+'</strong><i>'+e(row.span)+' days</i></div><strong>'+e(row.end)+'</strong></div>').join('')+'</div>':''
@@ -274,19 +294,23 @@ function readerFindingEvidence(f){
  const control=typeof verificationControl==='function'&&(!readerLedger()||['inconclusive','blocked'].includes(record?.outcome))?verificationControl(f.id):''
  const check=data.v2.checks?.find(c=>c.findingId===f.id), status=check?.status||'unverified'
  const badge=record?(readerOutcomeNames[record.outcome]||record.outcome):status==='passed'?'Check passed':status==='failed'?'Check failed':'Needs verification'
- return (readerFindingContext(f)?'':(f.context&&!readerRecord(f)?'<p class="lead lab-lead">'+rich(f.context)+'</p>':'')+timeline+
-  (!timeline&&f.examples?.[0]?.input?'<section class="reader-example lab-example"><strong>Example</strong><p>'+rich(f.examples[0].input)+'</p></section>':'')+
-  '<p class="lab-impact"><b>'+(f.kind==='Risk'?'What could go wrong':'Why it matters')+'</b> · '+rich(f.body)+'</p>')+
-  '<section class="reader-evidence lab-evidence"><div class="lab-heading"><h2>How to verify</h2><span class="lab-tag is-'+e(record?record.outcome:status)+'">'+glyph((record?record.outcome==='confirmed':status==='passed')?'check':'info')+badge+'</span></div>'+(record?'':'<p class="lab-method">'+rich(g.status)+'</p>')+
+ const source=readerDiff(f,'Inspect code · '+(fileMap.get(f.file)?.path||f.file).split('/').pop()+':'+f.line)
+ // Use all authored examples when a guided context is unavailable.
+ const examples=!context?.example?.length&&!timeline&&Array.isArray(f.examples)?readerFindingExamples(f.examples,f.workspace?.title||f.title):''
+ const intro=readerContextIntro(f,f.reviewGuide?.context||{})
+ return intro+timeline+examples+readerScope(f)+
+   '<section class="reader-evidence lab-evidence"><div class="lab-heading"><h2>How to verify</h2><span class="lab-tag is-'+e(record?record.outcome:status)+'">'+glyph((record?record.outcome==='confirmed':status==='passed')?'check':'info')+e(badge)+'</span></div>'+
    (g.surface?'<p class="lab-method"><b>Surface</b> · '+rich(g.surface)+'</p>':'')+
    (g.setup?'<p class="lab-method"><b>Setup</b> · '+rich(g.setup)+'</p>':'')+
    (g.steps.length?'<ol>'+g.steps.map(s=>'<li>'+rich(s)+'</li>').join('')+'</ol>':'')+
    (g.expected?'<div class="lab-expected"><b>Expected</b><span>'+rich(g.expected)+'</span></div>':'')+
    (g.limit?'<p class="lab-method"><b>Limit</b> · '+rich(g.limit)+'</p>':'')+control+
-   '<div class="lab-source">'+readerDiff(f,'Inspect code · '+(fileMap.get(f.file)?.path||f.file).split('/').pop()+':'+f.line)+'</div></section>'
+   '<div class="lab-source">'+source+'</div></section>'
 }
 function readerFindingComposer(f){
  const item=readerItem(f),mode=item.mode||'',active=['later','dismissed'].includes(item.status)?item.status:mode,glyph=readerFindingGlyph
+ const answers=Array.isArray(f.workspace?.choices)?f.workspace.choices.filter(x=>typeof x.label==='string'&&typeof x.comment==='string'):[]
+ const answerButtons=answers.length?'<div class="reader-answer-options"><p>'+e(f.workspace?.question||'Choose an answer')+'</p><div>'+answers.map((answer,n)=>'<button type="button" class="reader-choice lab-btn" data-reader-decision="choice'+n+'" aria-pressed="'+(mode==='choice'+n&&item.status==='added')+'">'+glyph('check')+'<span>'+e(answer.label)+'</span></button>').join('')+'</div><small>Choosing an answer adds an editable comment to My review.</small></div>':''
  const choices=[['question','Question','question'],['fix','Suggested fix','fix'],['explain','Explain simply','explain'],['later','Save for later','later'],['dismissed','Dismiss','dismissed']]
  const choiceButton=([key,label,icon])=>'<button type="button" class="reader-choice lab-btn" data-reader-decision="'+key+'" aria-pressed="'+(active===key)+'">'+glyph(icon)+'<span>'+label+'</span></button>'
  const buttons='<div class="reader-decisions lab-decisions" role="group" aria-label="Review decision"><div class="reader-choice-group reader-choice-comments">'+choices.slice(0,3).map(choiceButton).join('')+'</div><div class="reader-choice-group reader-choice-local">'+choices.slice(3).map(choiceButton).join('')+'</div></div>'
@@ -301,12 +325,16 @@ function readerFindingComposer(f){
    const body=readerText(f,mode),included=!!body.trim()
    editor='<div class="reader-editor lab-editor"><div class="reader-editor-head lab-editor-head"><span class="reader-inclusion lab-inclusion">'+
     (included?glyph('check')+'<a href="#reader/decision">Included in My review</a>':'Not included · Enter a comment to add it to My review.')+'</span>'+clear+'</div>'+
-    '<label for="reader-comment">'+e(mode==='question'?'Question':mode==='fix'?'Suggested fix':mode==='explain'?'Explain simply':'Alternative')+(mode==='explain'?' · ':' for the author · ')+e(readerPRName(readerFindingPr(f)))+'</label>'+
+    '<label for="reader-comment">'+e(mode.startsWith('choice')?'Decision':mode==='question'?'Question':mode==='fix'?'Suggested fix':mode==='explain'?'Explain simply':'Alternative')+(mode==='explain'?' · ':' for the author · ')+e(readerPRName(readerFindingPr(f)))+'</label>'+
     '<textarea id="reader-comment" rows="4">'+e(body)+'</textarea><small>Edits are saved automatically.</small>'+
     (item.recovered?.[mode]?'<button type="button" class="reader-recover lab-btn lab-recover" data-reader-decision="recover">Restore unsaved edit</button>':'')+'</div>'
  }
- return '<section class="reader-work lab-work"><h2>Your decision</h2>'+buttons+'<div class="reader-decision-info lab-decision-info">'+info+'</div>'+editor+
+ return '<section class="reader-work lab-work"><h2>Your decision</h2>'+answerButtons+buttons+'<div class="reader-decision-info lab-decision-info">'+info+'</div>'+editor+
  '<details class="reader-private lab-note" '+(item.note?'open':'')+'><summary>'+glyph('lock')+'Private note '+glyph('down')+'</summary><label for="reader-private-note">Saved in this browser only. Never included in the review.</label><textarea id="reader-private-note" rows="2">'+e(item.note||'')+'</textarea></details></section>'
+}
+function readerRelatedStories(f){
+ const rows=[...new Set(f.stories||[])].filter(i=>stories[i])
+ return rows.length?'<section class="reader-related"><h2>Related scenarios</h2><div>'+rows.map(i=>'<a class="plain" href="'+e(wsURL('scenario',readerFindingPr(f),i))+'">'+e(stories[i].short||stories[i].title)+'</a>').join('')+'</div></section>':''
 }
 function readerReview(index){
  const list=readerFindingOrder(),i=findings[index]&&readerActive(findings[index])?index:(list.find(({item})=>readerItem(item).status==='open')?.i??list[0]?.i),f=findings[i]
@@ -316,20 +344,21 @@ function readerReview(index){
  const alternatives=(f.alternatives||[]).map((a,n)=>'<div class="reader-alt lab-alt"><h4>'+rich(a.action)+'</h4><p>'+rich(a.tradeoff)+'</p>'+
    (a.verify?'<p><b>Check</b> · '+rich(a.verify)+'</p>':'')+
    '<button type="button" class="lab-btn lab-outline" data-reader-decision="alt'+n+'">'+(item.mode==='alt'+n&&readerIncluded(f)?'Included in My review':f.alternatives.length>1?'Use this option':'Use this alternative')+'</button></div>').join('')
- const rec=f.recommendation||f.why,context=readerFindingContext(f)
- return '<div class="reader-findings-page">'+readerVerificationSummary()+readerVerificationHistory()+'<div class="reader-finding-layout lab-page">'+readerFindingRail(i,list)+'<article class="reader-finding lab-review'+(context?' ctx-finding':'')+'" data-reader-finding="'+i+'">'+
-  (context?'<div class="ctx-intro ctx-title"><div class="ctx-kicker">'+prReference(readerFindingPr(f))+' <span aria-hidden="true">/</span> '+e(byPR.get(readerFindingPr(f))?.short||'')+'</div><h1>'+e(f.title)+'</h1></div>'+readerContextIntro(f,context):'<div class="eyebrow">'+prReference(readerFindingPr(f))+' · '+e(f.when||f.kind)+' <span class="reader-severity">'+e(f.level||f.kind)+'</span></div><h1>'+rich(f.title)+'</h1>'+(readerRecord(f)&&f.context?'<p class="lead">'+rich(f.context)+'</p>':'')+readerVerificationResult(f)+readerDetailLabels(f))+readerFindingEvidence(f)+
+ const rec=f.recommendation||f.why,context=f.reviewGuide?.context||{}
+ return '<div class="reader-findings-page"><div class="reader-finding-layout lab-page">'+readerFindingRail(i,list)+'<article class="reader-finding lab-review'+(context?' ctx-finding':'')+'" data-reader-finding="'+i+'">'+
+  (typeof readerWorkspaceBack==='function'?readerWorkspaceBack(f):'')+
+  '<div class="ctx-intro ctx-title"><div class="ctx-kicker">'+prReference(readerFindingPr(f))+' <span aria-hidden="true">/</span> '+e(byPR.get(readerFindingPr(f))?.short||'')+' · '+e(f.when||f.kind)+'</div><h1>'+e(f.workspace?.title||f.title)+'</h1>'+
+    '<p class="reader-detail-meta">'+e(f.type||f.kind)+(context.usage?' · '+e(context.usage):'')+(f.level?' · '+e(f.level)+' impact':'')+'</p></div>' +readerFindingEvidence(f)+
   '<section class="reader-recommendation lab-rec"><h2>'+(f.recommendation?'Recommendation':'Decision to make')+'</h2><p>'+rich(rec||f.body)+'</p>'+
    (f.recommendation&&f.why?'<p class="lab-why">'+rich(f.why)+'</p>':'')+
    (alternatives?'<details class="reader-alternatives lab-alts" '+(item.mode?.startsWith('alt')?'open':'')+'><summary>'+glyph('down')+'Compare '+(f.alternatives.length===1?'another approach':f.alternatives.length+' approaches')+'</summary>'+alternatives+'</details>':'')+'</section>'+
-  readerFindingComposer(f)+'<div class="reader-finding-end end">'+(f.stories?.length?readerLink('read/'+f.stories[0],'Read the story','plain'):'')+
+  readerRelatedStories(f)+readerFindingComposer(f)+'<div class="reader-finding-end end">'+''+
    (next?readerLink('review/'+next.i,'Next open finding'):readerLink('decision','My review'))+'</div>'+
   '<div class="reader-finding-links">'+readerOpen('findings/'+i,'Original finding')+readerOpen('review','Hunk review')+readerOpen('checks','Verification')+'</div>'+
   '<div class="reader-live" aria-live="polite"></div></article></div></div>'
 }
 function readerRefreshFinding(i){
- const header=document.querySelector('.rm-reader .rm-bar')
- if(header){const t=document.createElement('template');t.innerHTML=readerHeader('review');header.replaceWith(t.content)}
+ for(const count of document.querySelectorAll('.ws-side-link[href="#reader/decision"] small'))count.textContent=readerReviewCount()
  const rail=document.querySelector('.reader-finding-rail')
  if(rail){
    const open=[...rail.querySelectorAll('details')].map(d=>d.open),t=document.createElement('template')
@@ -340,7 +369,7 @@ function readerRefreshFinding(i){
  const end=document.querySelector('.reader-finding-end'),list=readerFindingOrder(),pos=list.findIndex(x=>x.i===i)
  const next=list.slice(pos+1).concat(list.slice(0,pos)).find(({item})=>readerItem(item).status==='open'),f=findings[i]
  if(end&&f){
-   const story=f.stories?.length?readerLink('read/'+f.stories[0],'Read the story','plain'):''
+   const story=''
    end.innerHTML=story+(next?readerLink('review/'+next.i,'Next open finding'):readerLink('decision','My review'))
  }
 }
@@ -368,7 +397,7 @@ document.addEventListener('click',ev=>{
    if(!body)return
    item.text ||= {};item.text[mode]=body;delete item.recovered[mode]
    item.status=body.trim()?'added':'open';item.added=body.trim()?{mode,body:body.trim()}:null
- }else if(['question','fix','explain'].includes(action)||/^alt\d+$/.test(action)){
+ }else if(['question','fix','explain'].includes(action)||/^alt\d+$/.test(action)||/^choice\d+$/.test(action)){
    readerChoose(f,action)
  }else if(['later','dismissed','open'].includes(action)){
    item.status=action;item.added=null;delete item.mode

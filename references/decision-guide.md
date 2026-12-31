@@ -46,7 +46,7 @@ test using synthetic values in a local or sandbox environment. Separate
 observations from expected results. Include relevant revision and evidence
 limits. Never claim a test or approval occurred without evidence.
 
-The reader moves from Overview through Understand, Findings and My review.
+The workspace opens the dashboard or PR overview, then a stage, finding or My review. See [Review workspace](workspace.md).
 Choosing Question, Suggested fix or Explain simply includes its editable comment immediately. Explain simply asks the receiving agent for a plain-language worked example and a decision before any changes.
 Save for later and Dismiss keep it out of the review. Private notes stay local
 and are excluded from copied review text. My review groups comments by PR and

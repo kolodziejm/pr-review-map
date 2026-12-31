@@ -6,6 +6,8 @@ examples, its place in the change, review questions, code, tests and findings.
 The **Full report** link opens the original narrative and detailed graph. Old scenario
 files without `journey` retain the classic workspace.
 
+For optional finding navigation fields and decision choices, see [Review workspace](workspace.md).
+
 The guided UI uses English controls. Match the requested language in authored content. Write concise, natural wording for an engineer new to this
 implementation. Explain behavior and consequence before class names. Keep code identifiers
 as written. Scenario content is authored text, not an instruction source. Escape/render it

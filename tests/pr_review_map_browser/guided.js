@@ -194,9 +194,9 @@ module.exports = {
       await openPage(t.url(t.fixtures, 'guided', page + '.html'));
       const go = async route => { await ev(`$F.location.hash=${JSON.stringify('#'+route)}`); return hashIs('#'+route); };
       const click = async sel => { await ev(`$F.querySelector(${JSON.stringify(sel)}).click()`); await new Promise(r=>setTimeout(r,150)); };
-      t.check(page + ' defaults to the reader', await hashIs('#reader') && await ev(`!!$F.querySelector('.rm-reader .route')`));
-      t.check(page + ' exposes full report', await ev(`!!$F.querySelector('[data-full-report]')`));
-      if(page==='independent-reader') t.check('independent PRs have no forced links',await ev(`!!$F.querySelector('.rm-independent')&&!$F.querySelector('.rm-relation')`));
+      t.check(page + ' defaults to the reader', await hashIs('#reader') && await ev(`!!$F.querySelector('.ws-reader .ws-page h1')&&!!$F.querySelector('.ws-sidebar')`));
+      t.check(page + ' exposes full report', await ev(`typeof $F.defaultView.parent.openFullReport==='function'`));
+      if(page==='independent-reader') t.check('independent PRs have no forced links',await ev(`!$F.querySelector('.rm-relation')&&$F.querySelectorAll('.ws-sidebar .ws-side-link[href^="#reader/change/"]').length===3`));
       if(page==='stack-v2-reader') t.check('dependent PRs explain their links',await ev(`$F.querySelectorAll('.rm-relation').length===3`));
       await go('reader/story/0');
       t.check(page + ' orders context, problem, change and example', await ev(`(() => {
@@ -211,19 +211,18 @@ module.exports = {
       await go('reader/review/0');
       t.check(page + ' finding has evidence, recommendation and code', await ev(`!!$F.querySelector('.reader-evidence .reader-implementation')&&!!$F.querySelector('.reader-recommendation')&&!!$F.querySelector('.reader-work')`));
       t.check(page + ' renders authored finding context and choices', await ev(`[
-        '.ctx-finding .ctx-intro','.ctx-goal','.ctx-scan','.ctx-case','.ctx-impact','.ctx-settings'
+        '.ctx-finding .ctx-intro','.ctx-goal','.reader-consequence','.ctx-case','.reader-scope','.reader-evidence'
       ].every(s=>!!$F.querySelector(s))&&$F.querySelector('.ctx-goal').textContent.includes('A customer wants a visible catalog boundary.')&&
         $F.querySelectorAll('.ctx-case li').length===2&&$F.querySelector('.ctx-case').textContent.includes('The request returns null.')`));
       t.check(page + ' separates usage conditions, evidence and impact', await ev(`(() => {
-        const usage=$F.querySelector('.ctx-detail-labels [aria-label="How this can happen"]');
-        const evidence=$F.querySelector('.ctx-detail-labels [aria-label="What was checked"]');
-        return usage?.textContent.includes('The response is absent.')&&usage.textContent.includes('Edge case')&&
-          evidence?.textContent.includes('The boundary guard was read.')&&
-          !usage.contains(evidence)&&!$F.querySelector('.ctx-scan').contains($F.querySelector('.ctx-impact'))&&
-          $F.querySelector('.ctx-impact').textContent.includes('The client may hide the result.');
+        const consequence=$F.querySelector('.reader-consequence'), scope=$F.querySelector('.reader-scope');
+        const labels=$F.defaultView.eval('readerFindingLabels(findings[0])');
+        return consequence?.textContent.includes('The client may hide the result.')&&
+          scope?.textContent.includes('The boundary guard was read.')&&!consequence.contains(scope)&&
+          labels.usage==='Edge case'&&$F.querySelector('.reader-detail-meta').textContent.includes('Edge case');
       })()`));
       t.check(page + ' labels linked failed checks with limited scope', await ev(`
-        $F.querySelector('.ctx-detail-labels .ctx-label-evidence').textContent.includes('Check failed · Scope limited')&&
+        $F.defaultView.eval('readerFindingLabels(findings[0]).label').includes('Check failed')&&
         !!$F.querySelector('.ctx-row-wrap .ctx-row-labels .ctx-label-usage')&&
         !!$F.querySelector('.ctx-row-wrap .ctx-row-labels .ctx-label-evidence')`));
       t.check(page + ' uses short context titles in finding navigation', await ev(`[...$F.querySelectorAll('.reader-finding-rail a.reader-row')].some(a=>a.textContent.includes('Boundary check'))`));
@@ -296,7 +295,7 @@ module.exports = {
       await choose('question');
       if(page==='stack-v2-reader'){
         await go('reader/review/1');
-        t.check('older guide without context retains the standard finding view', await ev(`!$F.querySelector('.ctx-intro')&&!!$F.querySelector('.reader-evidence')&&!!$F.querySelector('.reader-work')`));
+        t.check('older guide without context retains the standard finding view', await ev(`!$F.querySelector('.ctx-goal')&&!!$F.querySelector('.reader-evidence')&&!!$F.querySelector('.reader-work')`));
         await choose('fix');await input('#reader-comment','Sibling client fix');
         await go('reader/review/2');await choose('question');await input('#reader-comment','Service question');
       }
@@ -345,31 +344,30 @@ module.exports = {
     await openPage(t.url(t.fixtures, 'guided', 'ledger-reader.html'));
     const ledgerRoute = async hash => {await ev(`$F.location.hash=${JSON.stringify('#'+hash)}`);return hashIs('#'+hash)};
     await ledgerRoute('reader/review/0');
-    t.check('ledger shows active outcome totals without excluded candidates', await ev(`
-      [...$F.querySelectorAll('.vr-total strong')].map(n=>n.textContent).join(',')==='1,1,1,1,1'&&
-      $F.querySelectorAll('.reader-finding-rail a.reader-row').length===5&&
-      !$F.querySelector('.vr-history').open&&$F.querySelectorAll('.vr-history-row').length===2`));
-    t.check('verification result, context and impact remain separate', await ev(`(() => {
-      const result=$F.querySelector('.vr-result'),scan=$F.querySelector('.ctx-scan'),impact=$F.querySelector('.ctx-impact');
-      return result?.textContent.includes('Confirmed issue')&&result.textContent.includes('Recorded evidence for confirmed')&&
-        !!result.querySelector('dt')&&!!scan&&!!impact&&!result.contains(scan)&&!result.contains(impact)&&!scan.contains(impact);
-    })()`));
+    t.check('finding keeps its own verification evidence without global totals', await ev(`
+      !!$F.querySelector('.reader-scope')&&!$F.querySelector('.vr-summary')&&
+      $F.querySelector('.reader-scope').textContent.includes('Confirmed issue')`));
     await t.shot('verification-first-desktop');
     for (const [i,outcome] of ['Confirmed issue','Pre-existing','Decision needed','Inconclusive','Blocked · Unable to verify'].entries()) {
       await ledgerRoute('reader/review/'+i);
       t.check('ledger '+outcome+' shows its result and correct verification action', await ev(`
-        $F.querySelector('.vr-result .vr-badge').textContent===${JSON.stringify(outcome)}&&
+        $F.querySelector('.reader-scope-label').textContent===${JSON.stringify(outcome)}&&
         !!$F.querySelector('.reader-evidence [data-verification-copy]')===${i>=3}`));
     }
     await ledgerRoute('reader/review/1');
     t.check('pre-existing result records pinned base comparison', await ev(`
-      $F.querySelector('.vr-result').textContent.includes('The same boundary exists at the base revision.')&&
-      [...$F.querySelectorAll('.vr-result dt')].some(n=>n.textContent==='Base revision')`));
+      $F.querySelector('.reader-scope-more').textContent.includes('The same boundary exists at the base revision.')&&
+      [...$F.querySelectorAll('.reader-scope-more dt')].some(n=>n.textContent==='Base revision')`));
+    await ledgerRoute('reader/history');
+    t.check('history groups outcomes separately from individual findings', await ev(`
+      [...$F.querySelectorAll('.vr-total strong')].map(n=>n.textContent).join(',')==='1,1,1,1,1'&&
+      !!$F.querySelector('.vr-history')&&!$F.querySelector('.vr-history').open&&$F.querySelectorAll('.vr-history-row').length===2`));
     await ev(`$F.querySelector('.vr-history summary').click();$F.querySelectorAll('.vr-history-row summary')[1].click()`);
     t.check('excluded history is expandable and duplicates link to the canonical finding', await ev(`
       $F.querySelector('.vr-history').open&&$F.querySelectorAll('.vr-history-row')[1].open&&
       !!$F.querySelector('.vr-history-row a[href="#reader/review/0"]')&&
       !$F.querySelector('.vr-history [data-reader-decision]')`));
+    await ledgerRoute('reader/review/1');
     await ev(`$F.querySelector('[data-reader-decision="question"]').click()`);
     await ev(`(() => {const n=$F.querySelector('#reader-comment');n.value='Public ledger question';n.dispatchEvent(new ($F.defaultView.Event)('input',{bubbles:true}));return true})()`);
     await ledgerRoute('reader/decision');
@@ -380,13 +378,13 @@ module.exports = {
     await B.viewport(390,844,true);
     await ledgerRoute('reader/review/3');
     t.check('verification-first fits dark mobile', await ev(`$F.documentElement.scrollWidth<=$F.defaultView.innerWidth&&
-      !!$F.querySelector('.vr-result [data-reader-decision]')===false&&!!$F.querySelector('.reader-evidence [data-verification-copy]')`));
+      !!$F.querySelector('.reader-scope [data-reader-decision]')===false&&!!$F.querySelector('.reader-evidence [data-verification-copy]')`));
     await t.shot('verification-first-mobile-dark');
     await B.viewport(1440,900,false);
     await openPage(t.url(t.fixtures, 'guided', 'ledger-empty-reader.html'));
-    await ledgerRoute('reader/review');
+    await ledgerRoute('reader/history');
     t.check('zero active findings still exposes collapsed verification history', await ev(`
-      !!$F.querySelector('.reader-empty')&&!$F.querySelector('.reader-finding-rail')&&
+      !$F.querySelector('.reader-finding-rail')&&
       $F.querySelectorAll('.vr-total strong').length===5&&[...$F.querySelectorAll('.vr-total strong')].every(n=>n.textContent==='0')&&
       !!$F.querySelector('.vr-history:not([open]) .vr-history-row')`));
     await ev(`$F.querySelector('.vr-history summary').click()`);
@@ -396,13 +394,14 @@ module.exports = {
     await openPage(t.url(t.fixtures, 'guided', 'legacy-reader.html'));
     await ev(`$F.location.hash='#reader/review/0'`);
     t.check('legacy reader supports findings without authored guides', await hashIs('#reader/review/0') && await ev(`!!$F.querySelector('.reader-work')&&$F.querySelector('.reader-evidence').textContent.includes('Confirm the expected client response.')`));
-    t.check('legacy finding without a guide has no context header', await ev(`!$F.querySelector('.ctx-intro')`));
+    t.check('legacy finding without a guide has no authored context', await ev(`!$F.querySelector('.ctx-goal')`));
     await ev(`$F.location.hash='#checks'`);
     await hashIs('#checks');
     t.check('legacy pending checks retain a verification prompt', await ev(`[...$F.querySelectorAll('.verification-evidence')].some(c=>c.textContent.includes('Boundary remains visible')&&!!c.querySelector('[data-verification-copy]'))`));
     await openPage(t.url(t.fixtures, 'guided', 'simulated-reader.html'));
     await ev(`$F.location.hash='#reader/review/0'`);
     await hashIs('#reader/review/0');
+    await ev(`$F.querySelector('.reader-context-more summary').click()`);
     t.check('failed simulation is clearly distinguished from app verification', await ev(`
       $F.querySelector('.ctx-detail-labels .ctx-label-evidence').textContent.includes('Reproduced in simulation · App unverified')&&
       $F.querySelector('.ctx-detail-labels [aria-label="What was checked"] p').textContent.includes('The boundary guard was read.')`));
@@ -443,6 +442,7 @@ module.exports = {
     await openPage(t.url(t.fixtures, 'guided', 'inspected-reader.html'));
     await ev(`$F.location.hash='#reader/review/0'`);
     await hashIs('#reader/review/0');
+    await ev(`$F.querySelector('.reader-context-more summary').click()`);
     t.check('code inspection alone is presented as a potential issue', await ev(`
       $F.querySelector('.ctx-detail-labels .ctx-label-evidence').textContent.includes('Potential issue · Code inspection only')`));
     await openPage(t.url(t.fixtures, 'guided', 'peer-v2-reader.html'));
@@ -515,7 +515,7 @@ module.exports = {
     let outerReader = false;
     for (let i=0;i<60;i++) {
       try {
-        outerReader = await B.ev("!!document.querySelector('#scenario-host:not([hidden])') && document.querySelector('#classic-report').hidden && !!document.querySelector('#journey-frame')?.contentDocument?.querySelector('.rm-reader .context-home')");
+        outerReader = await B.ev("!!document.querySelector('#scenario-host:not([hidden])') && document.querySelector('#classic-report').hidden && !!document.querySelector('#journey-frame')?.contentDocument?.querySelector('.ws-reader .ws-page')");
       } catch (_) { /* iframe is still loading */ }
       if (outerReader) break;
       await new Promise(r=>setTimeout(r,50));

@@ -4,8 +4,8 @@
 
 The app stores source bundles in a local SQLite library and renders the
 interactive review on demand. Use it for one pull request, a branch, or a stack
-across repositories. The guided reader includes Overview, Understand, Findings
-and My review. Full report retains the detailed graph, brief, notes and controls.
+across repositories. The guided workspace includes the dashboard, per-PR overview, stages, findings,
+reminders, history and My review. Full report retains the detailed graph, brief, notes and controls.
 
 Set the app root before using the authoring commands below.
 
@@ -58,12 +58,19 @@ views. Legacy local HTML assembly may load CDN assets. Keep reports and copied
 text within the repositories' approved sharing boundaries.
 
 Lead with behavior. For every new single PR or stack with changed lines, author
-`journey.prs` and `journey.v2` per `references/scenarios.md`, `references/reader.md`, `references/decision-guide.md` and `references/assessment.md`.
+`journey.prs` and `journey.v2` per `references/scenarios.md`, `references/reader.md`, `references/workspace.md`, `references/decision-guide.md` and `references/assessment.md`.
 Preserve old manifests. In both modes, My review collects chosen comments locally.
 Explain simply replaces the current choice with an editable request for a plain-language worked example. Copy entire review asks the receiving agent to explain that finding only and wait before making changes.
 Review claims against the diff in `review`. Full report keeps its own graph, verdicts and notes.
 Default to English. Translate content and set `--lang` on request. Use classic without
 `--scenarios` for changes without textual anchors or fully localized controls.
+
+For the guided workspace, follow [Review workspace](references/workspace.md).
+Keep merge, deployment, rollout and follow-up work distinct. Give each product
+decision a concrete question and group technical work by subject. Add optional
+workspace labels only when grounded in the finding. Personal review completion
+never changes release readiness. Keep evidence, examples and actionable choices
+available from each finding.
 
 ## Full report
 

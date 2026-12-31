@@ -34,12 +34,12 @@ def _explicit_document(page):
             + "</body>" + page[closing[-1].start():])
 
 
-def web_page(html: str, review_id: str, state: dict[str, str], revision: str, token: str) -> str:
+def web_page(html: str, review_id: str, state: dict[str, str], revision: str, token: str, related=None) -> str:
     """Return a served view. The stored/exported HTML is left untouched."""
     html = _explicit_document(html)
     rid = quote(str(review_id), safe="")
     config = {"state": state, "revision": str(revision), "token": token,
-              "stateUrl": f"/api/reviews/{rid}/state"}
+              "stateUrl": f"/api/reviews/{rid}/state", "relatedReviews": related or []}
     js = (ASSETS / "web-review.js").read_text(encoding="utf-8")
     css = (ASSETS / "web-review.css").read_text(encoding="utf-8")
     if "</script" in js.lower():

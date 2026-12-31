@@ -1873,7 +1873,7 @@ table.dt td.ovr{background-image:linear-gradient(var(--d-rng),var(--d-rng))}
     var V=VIEW[n.path];if(!V){if(!tour)status(S.noteMissing);return;}
     partDiff(V);V.det.open=true;V.fill();
     var sm=V.det.querySelector('summary');
-    function head(){flash([sm]);if(!tour)sm.focus({preventScroll:true});sm.scrollIntoView({block:'center',behavior:smooth()});}
+    function head(){flash([sm]);if(!tour)sm.focus({preventScroll:true});sm.scrollIntoView({block:'center',behavior:ref?'instant':smooth()});}
     var miss=V.body.querySelector('.g-refmiss');if(miss)miss.parentNode.removeChild(miss);
     function outside(){var t=fmt(S.refOutside,{line:lineSpan(n.a,n.b),path:n.path}),m=document.createElement('div');m.className='df-note g-refmiss';m.textContent=t;V.body.insertBefore(m,V.body.firstChild);say(t);}
     if(n.scope==='file'||state==='stale'){head();if(ref)outside();else if(state==='stale'&&!tour)status(S.noteStaleJump);return;}
@@ -1881,7 +1881,7 @@ table.dt td.ovr{background-image:linear-gradient(var(--d-rng),var(--d-rng))}
     if(V.t)[].forEach.call(V.t.querySelectorAll('td.ln[data-s="'+n.side+'"]'),function(td){var l=+td.dataset.l;if(l>=at.a&&l<=at.b){if(!first)first=td;cells=cells.concat(rowCells(V,td));}});
     if(!first){if(tour||ref)head();if(ref)outside();else if(!tour)status(S.noteMissing);return;}
     flash(cells);
-    if(tour)rove(first);else focusCell(first,true);first.scrollIntoView({block:'center',behavior:smooth()});
+    if(tour)rove(first);else focusCell(first,true);first.scrollIntoView({block:'center',behavior:ref?'instant':smooth()});
   }
   /* A Markdown code span whose backtick run is longer than any run inside the text (CommonMark). */
   function mdCode(s){var runs=s.match(/`+/g)||[],n=1;runs.forEach(function(r){n=Math.max(n,r.length+1);});var f=new Array(n+1).join('`'),pad=/^`|`$/.test(s)?' ':'';return f+pad+s+pad+f;}

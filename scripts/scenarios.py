@@ -170,6 +170,32 @@ def _story(item, where, refs):
     return result
 
 
+def _workspace(value, where, kind):
+    """Optional author-written navigation labels, never a substitute for review evidence."""
+    _shape(value, where, "stageLabel topic question title consequence choices")
+    result = {field: _text(value[field], f"{where}.{field}")
+              for field in ("stageLabel", "topic", "question", "title", "consequence")
+              if field in value}
+    if "choices" in value:
+        if kind != "Decision":
+            raise ValueError(f"{where}.choices requires a Decision finding")
+        choices = _array(value["choices"], where + ".choices", required=True)
+        result["choices"] = []
+        seen = set()
+        for i, choice in enumerate(choices):
+            loc = f"{where}.choices[{i}]"
+            _shape(choice, loc, "label comment")
+            fields = _fields(choice, loc, "label comment")
+            label = " ".join(fields["label"].split()).casefold()
+            if label in seen:
+                raise ValueError(f"{loc}.label repeats a choice")
+            seen.add(label)
+            result["choices"].append(fields)
+    if not result:
+        raise ValueError(f"{where} must contain at least one field")
+    return result
+
+
 def _review(item, where, refs, count):
     out = _fields(item, where, "id title body why effort codeChange verify")
     if not _ID.fullmatch(out["id"]):
@@ -194,6 +220,8 @@ def _review(item, where, refs, count):
     options = _array(item.get("alternatives", []), f"{where}.alternatives")
     out["alternatives"] = [_fields(a, f"{where}.alternatives[{i}]", "action tradeoff verify")
                            for i, a in enumerate(options)]
+    if "workspace" in item:
+        out["workspace"] = _workspace(item["workspace"], where + ".workspace", out["kind"])
     if "reviewGuide" in item:
         out["reviewGuide"] = _review_guide(item["reviewGuide"], where + ".reviewGuide", options)
     if "verificationPlan" in item:

@@ -87,12 +87,11 @@
       if (progress?.unit !== 'findings') this.setProgress(value);
     },
     setRoute(route) {
-      if (/^(reader(?:\/(?:story|review)\/\d+|\/decision)?|glance|overview|pr\/[^/#?]+|review(?:\/\d+)?)$/.test(route))
-        this.setItem(routeKey, route);
+      if (window.isReviewRoute?.(route)) this.setItem(routeKey, route);
     },
     resumeRoute() {
       const route = values[routeKey];
-      if (typeof route === 'string' && /^(reader(?:\/(?:story|review)\/\d+|\/decision)?|glance|overview|pr\/[^/#?]+|review(?:\/\d+)?)$/.test(route)) return route;
+      if (window.isReviewRoute?.(route)) return route;
       // Reports opened before route persistence can still resume a finding.
       for (const [key, value] of Object.entries(values)) {
         if (!key.startsWith('review-map:journey:')) continue;
@@ -103,6 +102,7 @@
       }
       return null;
     },
+    relatedReviews() { return Array.isArray(config.relatedReviews) ? config.relatedReviews : []; },
     flush
   });
 

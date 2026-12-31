@@ -111,6 +111,21 @@ class Library:
             })
         return entries
 
+    def related(self, rid):
+        """Other immutable snapshots sharing an identified PR, without private draft data."""
+        def identities(prs):
+            # A canonical URL identifies both the repository and the PR.
+            # Unidentified PR numbers must never connect unrelated snapshots.
+            return {url.casefold() for pr in prs if (url := pr_links.pull_url(pr.get("url")))}
+
+        entries = self.list()
+        current = next((r for r in entries if r["id"] == rid), None)
+        if current is None:
+            raise KeyError(rid)
+        keys = identities(current["prs"])
+        return [{k: entry[k] for k in ("id", "title", "reviewUrl", "createdAt", "updatedAt", "prs")}
+                for entry in entries if entry["id"] != rid and keys & identities(entry["prs"])]
+
     def get(self, rid):
         with self.connect() as con:
             row = con.execute("SELECT bundle FROM reviews WHERE id=?", (rid,)).fetchone()

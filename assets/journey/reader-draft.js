@@ -38,7 +38,7 @@ function readerDraftGroups(){
    if(!pr)continue
    const path=fileMap.get(f.file)?.path||f.file.replace(/^[^:]+:/,'')
    const {mode,body}=readerItem(f).added
-   groupFor(pr.id,path).push({i,f,body,kind:mode==='question'?'Question':mode==='fix'?'Suggested fix':mode==='explain'?'Explain simply':'Alternative'})
+   groupFor(pr.id,path).push({i,f,body,kind:mode.startsWith('choice')?'Decision':mode==='question'?'Question':mode==='fix'?'Suggested fix':mode==='explain'?'Explain simply':'Alternative'})
  }
  for(const row of readerLineRows())groupFor(row.pr,row.path).push({...row,lineNote:true})
  const line=row=>row.lineNote?row.a:row.f.line

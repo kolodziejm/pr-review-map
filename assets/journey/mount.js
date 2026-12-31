@@ -32,26 +32,57 @@
     const matches = data.prs.filter(p => p.name.match(/#(\d+)\b/)?.[1] === id);
     if (matches.length === 1) return matches[0];
   }
-  // A direct finding link takes precedence over the last saved screen.
-  function linkedFinding() {
-    const match = /^#reader\/review\/(0|[1-9]\d*)$/.exec(location.hash);
-    if (match && data.v2?.reader && data.findings?.[Number(match[1])]) return location.hash.slice(1);
+  // Routes are structural and bounded. Encoded labels may contain spaces or
+  // slashes, so split before decoding each segment.
+  function validRoute(route) {
+    if (typeof route !== 'string' || route.length > 2048 || /[?#\\]/.test(route)) return false;
+    const parts = route.split('/');
+    const segment = value => {
+      try {
+        const decoded = decodeURIComponent(value);
+        return !!decoded && decoded.length <= 512 && !/[\u0000-\u001f\u007f]/.test(decoded);
+      } catch (_) { return false; }
+    };
+    const number = value => /^(0|[1-9]\d{0,8})$/.test(value || '');
+    if (parts[0] === 'reader') {
+      if (parts.length === 1) return true;
+      const kind = parts[1];
+      if (['decision', 'reminders', 'history'].includes(kind)) return parts.length === 2;
+      if (['story', 'review'].includes(kind)) return parts.length === 3 && number(parts[2]);
+      if (['change', 'goal', 'files', 'findings', 'dismissed', 'scenarios'].includes(kind))
+        return parts.length === 3 && segment(parts[2]);
+      if (kind === 'stage') return parts.length === 4 && parts.slice(2).every(segment);
+      if (kind === 'topic') return parts.length === 5 && parts.slice(2).every(segment);
+      if (kind === 'scenario') return parts.length === 4 && segment(parts[2]) && number(parts[3]);
+      return false;
+    }
+    if (['glance', 'overview'].includes(parts[0])) return parts.length === 1;
+    if (parts[0] === 'pr') return parts.length === 2 && segment(parts[1]);
+    return parts[0] === 'review' && (parts.length === 1 || (parts.length === 2 && number(parts[1])));
+  }
+  window.isReviewRoute = validRoute;
+  function linkedRoute() {
+    const route = location.hash.slice(1);
+    if (!data.v2?.reader || !route.startsWith('reader') || !validRoute(route)) return null;
+    const parts = route.split('/');
+    if (parts[1] === 'review' && !data.findings?.[Number(parts[2])]) return null;
+    return route;
   }
   function switchReport() {
     const pr = linkedPR();
-    const finding = linkedFinding();
+    const direct = linkedRoute();
     // Earlier standalone readers used the outer hash. Story positions can
     // change on regeneration, so resume at the overview for these bookmarks.
     const oldReader = data.v2?.reader && /^#(?:read\/\d+|overview|decision|review(?:\/\d+)?)$/.test(location.hash);
-    const guided = !location.hash || location.hash === '#guided' || !!pr || !!finding || !!oldReader;
+    const guided = !location.hash || location.hash === '#guided' || !!pr || !!direct || !!oldReader;
     if (guided && !classic.hidden) window.dispatchEvent(new Event('review-map:scenarios'));
     document.body.style.padding = guided ? '0' : padding;
     host.hidden = !guided;
     classic.hidden = guided;
     if (guided) {
-      if ((pr || finding) && frame.contentDocument?.getElementById('content')) {
-        frame.contentWindow.location.hash = finding || 'pr/' + pr.id;
-      }
+      const target = direct || (pr && 'pr/' + pr.id);
+      if (target && frame.contentDocument?.getElementById('content') &&
+          frame.contentWindow.location.hash !== '#' + target) frame.contentWindow.location.hash = target;
       frame.focus();
     }
     else requestAnimationFrame(() => {
@@ -76,11 +107,10 @@
       if (route && !location.hash) w.location.hash = route;
       w.addEventListener('hashchange', () => {
         store.setRoute(w.location.hash.slice(1));
-        // After following a direct link, a reload should show the current finding.
-        if (linkedFinding() && location.hash !== w.location.hash) {
-          const hash = /^#reader\/review\/\d+$/.test(w.location.hash) ? w.location.hash : '';
-          history.replaceState(history.state, '', location.pathname + location.search + hash);
-        }
+        // Keep shared deep links aligned with navigation. Ordinary workspace
+        // sessions retain their route in the local library.
+        if (linkedRoute() && validRoute(w.location.hash.slice(1)) && location.hash !== w.location.hash)
+          history.replaceState(history.state, '', location.pathname + location.search + w.location.hash);
       });
     }
     switchReport();

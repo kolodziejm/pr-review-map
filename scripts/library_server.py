@@ -113,7 +113,7 @@ class Handler(BaseHTTPRequestHandler):
                 if match[2]:
                     return self.reply(200, page, "text/html", f"review-{rid[:10]}.html")
                 token = signature(secret, "edit:" + rid)
-                return self.reply(200, web_page(page, rid, token=token, **db.state(rid)), "text/html")
+                return self.reply(200, web_page(page, rid, token=token, related=db.related(rid), **db.state(rid)), "text/html")
         if self.command == "POST" and path == "/api/shutdown":
             if not secrets.compare_digest(self.headers.get("X-Review-Admin", ""), signature(secret, "stop")):
                 return self.reply(403, {"error": "Requires local administrator token."})

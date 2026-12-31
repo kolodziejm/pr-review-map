@@ -25,8 +25,8 @@ Object.assign(paths,{home:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',r
 const $=s=>document.querySelector(s),data=JSON.parse($('#data').textContent),{prs=[],files=[],stories=[],findings=[]}=data
 const peer=data.mode==='review'?(data.peer||{}):(data.peer||null),singlePeer=Boolean(peer&&prs.length===1),fileMap=new Map(files.map(f=>[f.id,f])),e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),rich=v=>e(v).replace(/\x60([^\x60]+)\x60/g,'<code>$1</code>')
 const key='review-map:journey:'+(data.mode||'self')+':'+(data.storageKey||prs.map(p=>p.sha||p.head||p.id).join('-'))
-const mapFields=['ratings','fragments','read','decisions','notes','included','edits','manual','alt','walked','fileFingerprints','findingFingerprints','findingMeta','readerVerdicts','readerChapters','readerReviewed','readerHeads','readerCursor','readerItems','readerGuideFingerprints']
-const state={ratings:Object.create(null),fragments:Object.create(null),read:Object.create(null),decisions:Object.create(null),notes:Object.create(null),included:Object.create(null),edits:Object.create(null),manual:Object.create(null),alt:Object.create(null),walked:Object.create(null),fileFingerprints:Object.create(null),findingFingerprints:Object.create(null),findingMeta:Object.create(null),readerVerdicts:Object.create(null),readerChapters:Object.create(null),readerReviewed:Object.create(null),readerHeads:Object.create(null),readerCursor:Object.create(null),readerItems:Object.create(null),readerGuideFingerprints:Object.create(null),staleNotes:[]}
+const mapFields=['ratings','fragments','read','decisions','notes','included','edits','manual','alt','walked','fileFingerprints','findingFingerprints','findingMeta','readerVerdicts','readerChapters','readerReviewed','readerHeads','readerCursor','readerItems','readerGuideFingerprints','readerPrCompleted']
+const state={ratings:Object.create(null),fragments:Object.create(null),read:Object.create(null),decisions:Object.create(null),notes:Object.create(null),included:Object.create(null),edits:Object.create(null),manual:Object.create(null),alt:Object.create(null),walked:Object.create(null),fileFingerprints:Object.create(null),findingFingerprints:Object.create(null),findingMeta:Object.create(null),readerVerdicts:Object.create(null),readerChapters:Object.create(null),readerReviewed:Object.create(null),readerHeads:Object.create(null),readerCursor:Object.create(null),readerItems:Object.create(null),readerGuideFingerprints:Object.create(null),readerPrCompleted:Object.create(null),staleNotes:[]}
 let stateChanged=false
 // A served report shares its explicit adapter with the parent page. Offline
 // exports retain the original localStorage behavior.
@@ -102,8 +102,12 @@ state.findingFingerprints=currentFindings;state.findingMeta=currentFindingMeta
 // own fingerprint so revised suggestions cannot silently retain an old choice.
 const guideFingerprints=Object.create(null)
 for(const f of findings){
- const current=fingerprint([f.context,f.reviewGuide,f.verificationPlan,f.evidenceMethod,f.evidenceDetail,
-   f.verify,f.why,f.type,f.kind,f.level,f.when])
+ const guideParts=[f.context,f.reviewGuide,f.verificationPlan,f.evidenceMethod,f.evidenceDetail,
+   f.verify,f.why,f.type,f.kind,f.level,f.when]
+ // Preserve old fingerprints when no choices are supplied. Choice indices are
+ // saved in drafts, so their order and content must participate when present.
+ if(Array.isArray(f.workspace?.choices)&&f.workspace.choices.length)guideParts.push(f.workspace.choices)
+ const current=fingerprint(guideParts)
  guideFingerprints[f.id]=current
  if(!state.readerGuideFingerprints[f.id]&&state.readerItems[f.id])stateChanged=true
  if(state.readerGuideFingerprints[f.id]&&state.readerGuideFingerprints[f.id]!==current){
@@ -120,7 +124,7 @@ if(data.v2?.reader){
   state.readerHeads[p.id]=head
  }
  for(const id of changedPRs){
-  delete state.readerVerdicts[id]
+  delete state.readerVerdicts[id];delete state.readerPrCompleted[id]
   for(const c of data.v2.reader.chapters||[])if(c.pr===id)delete state.readerChapters[c.story]
   for(const f of findings)if(fileById.get(f.file)?.pr===id){
    delete state.readerReviewed[f.id]
@@ -199,10 +203,10 @@ function fileGroups(fs){
  if(fs.length<=8)return fileRows(fs)
  return Object.entries(group(fs,f=>f.layer||'Other')).map(([layer,list])=>`<details class="fold"><summary>${e(layer.charAt(0).toUpperCase()+layer.slice(1))} · ${num(list.length,'file')} · ${list.filter(f=>state.read[f.id]).length} reviewed</summary>${fileRows(list)}</details>`).join('')
 }
-function filesPage(p){
+function filesPage(p,workspace=false){
  const fs=prFiles(p)
  const label=p?prLabel(prs.find(x=>x.id===p)||{id:p}):''
- return intro('Changed files'+(p?' in '+label:''),'Open a file to read its diff, add a line comment, or mark the file as reviewed.',meta('file',num(fs.length,'file change'))+meta('check',fs.filter(f=>state.read[f.id]).length+' reviewed'),p?link('pr/'+p,'Back to '+e(label),'btn'):'')+
+ return intro('Changed files'+(p?' in '+label:''),'Open a file to read its diff, add a line comment, or mark the file as reviewed.',meta('file',num(fs.length,'file change'))+meta('check',fs.filter(f=>state.read[f.id]).length+' reviewed'),p&&!workspace?link('pr/'+p,'Back to '+e(label),'btn'):'')+
  `<div class="actions"><input id="filter" type="search" aria-label="Filter files" placeholder="Filter by path or PR number…"><select aria-label="File status" id="status"><option value="">All files</option><option value="unread">Unreviewed</option><option value="read">Reviewed</option><option value="outside">Outside scenarios</option></select></div><div id="fileList">${fileResults(fs)}</div>`
 }
 function fileResults(fs,q='',status=''){
@@ -253,8 +257,21 @@ function searchDialog(){
  show('Search review map','<input type="search" aria-label="Search review map" id="query" placeholder="Find scenarios, pull requests, findings or files…"><div id="results"></div>',true)
  searchResults('');$('#query').focus()
 }
+// Both classic and guided file views share the same filter controls.
+function fileFilterPr(){
+ const [route,first,second]=place(),raw=route==='reader'&&first==='files'?second:route==='files'?first:undefined
+ if(!raw)return undefined
+ try{const id=decodeURIComponent(raw);return byPR.has(id)?id:undefined}catch{return undefined}
+}
+function restoreFileFilters(query,status,focus){
+ const filter=$('#filter'),select=$('#status'),list=$('#fileList')
+ if(!filter||!select||!list||query===undefined)return
+ filter.value=query;select.value=status;list.innerHTML=fileResults(prFiles(fileFilterPr()),query,status)
+ if(focus==='filter'||focus==='status')$('#'+focus)?.focus({preventScroll:true})
+}
 function render(keep=false){
  if(data.v2?.reader&&place()[0]==='reader'){
+   const query=$('#filter')?.value,status=$('#status')?.value,focus=document.activeElement?.id
    const page=readerPage(location.hash.slice(1)),content=$('#content')
    $('#side').hidden=$('#top').hidden=true
    content.className='reader-host'
@@ -262,6 +279,7 @@ function render(keep=false){
    document.title=page.name+' · '+(data.title||'Pull request review')+' · Review map'
    document.documentElement.classList.toggle('dark',!!state.dark)
    if(!keep){setMenu(false);window.scrollTo(0,0);content.focus({preventScroll:true})}
+   else restoreFileFilters(query,status,focus)
    return
  }
  const [r,a,b]=place()
@@ -302,7 +320,7 @@ function render(keep=false){
  }
  if(keep){
  document.querySelectorAll('main details').forEach((d,i)=>{if(open[i]!==undefined)d.open=open[i]})
- if($('#filter')&&query!==undefined){$('#filter').value=query;$('#status').value=status;$('#fileList').innerHTML=fileResults(prFiles(p?.id),query,status)}
+ restoreFileFilters(query,status)
  window.scrollTo(0,pos)
  }else{
  setMenu(false)
@@ -319,7 +337,10 @@ document.addEventListener('keydown',ev=>{
 })
 document.addEventListener('input',ev=>{
  if(ev.target.id==='query')searchResults(ev.target.value)
- if(['filter','status'].includes(ev.target.id))$('#fileList').innerHTML=fileResults(prFiles(place()[1]||undefined),$('#filter').value,$('#status').value)
+ if(['filter','status'].includes(ev.target.id))$('#fileList').innerHTML=fileResults(prFiles(fileFilterPr()),$('#filter').value,$('#status').value)
+})
+document.addEventListener('change',ev=>{
+ if(ev.target.id==='status'&&$('#fileList'))$('#fileList').innerHTML=fileResults(prFiles(fileFilterPr()),$('#filter').value,$('#status').value)
 })
 document.addEventListener('click',ev=>{
  const el=ev.target.closest('a,button,#veil')

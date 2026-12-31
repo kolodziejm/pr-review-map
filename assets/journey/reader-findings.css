@@ -291,3 +291,42 @@
  .rm-page .reader-choice-comments {flex-wrap:wrap;flex-basis:100%}
  .rm-page .reader-choice-comments .lab-btn {flex:1 1 110px}
 }
+
+/* The reading flow uses headings and spacing for hierarchy. Reserve a tinted
+   surface for the result or the comment being edited. */
+.rm-reader .lab-review h1 {letter-spacing:-.035em;text-wrap:pretty}
+.rm-reader .reader-case-intro .ctx-goal {font-size:18px;line-height:1.55;margin:0 0 24px;color:var(--sub)}
+.rm-reader .reader-consequence,.rm-reader .reader-case,.rm-reader .reader-scope,
+.rm-reader .reader-related,.rm-reader .reader-comparison {margin:24px 0;padding:0;border:0;background:none}
+.rm-reader .reader-consequence h2,.rm-reader .reader-case h2,.rm-reader .reader-scope h2,
+.rm-reader .reader-related h2,.rm-reader .reader-comparison h3 {margin:0 0 8px;font-size:21px;letter-spacing:-.025em}
+.rm-reader .reader-consequence p + p,.rm-reader .reader-scope p + p {margin-top:7px}
+.rm-reader .reader-case ol {list-style:none;padding:0;margin:6px 0 0}
+.rm-reader .reader-case ol li {display:grid;grid-template-columns:24px minmax(0,1fr);align-items:start;gap:12px;padding:8px 0 15px;margin:0;position:relative;font-size:15px;line-height:1.5;border:0}
+.rm-reader .reader-case ol li:not(:last-child)::after {content:"";position:absolute;top:31px;bottom:-6px;left:11px;width:1px;background:var(--line)}
+.rm-reader .reader-case ol li::before {content:none}
+.rm-reader .reader-case .ctx-action {font-weight:620;padding:0}
+.rm-reader .reader-case .ctx-result {font-size:15px;color:var(--sub);margin-top:2px}
+.rm-reader .reader-case-example + .reader-case-example {border-top:1px solid var(--line);padding-top:12px;margin-top:8px}
+.rm-reader .reader-case-example h3 {font-size:16px;margin:0 0 6px}
+.rm-reader .reader-scope {border-top:1px solid var(--line);padding-top:20px}
+.rm-reader .reader-scope-label {font-weight:650;font-size:15px;color:var(--sub)}
+.rm-reader .reader-scope-more {margin:8px 0}
+.rm-reader .reader-scope-more summary {cursor:pointer;color:var(--brand);font-weight:550;font-size:14px}
+.rm-reader .reader-scope .lab-source {margin-top:8px}
+.rm-reader .lab-review .lab-evidence {border:0;border-top:1px solid var(--line);border-radius:0;padding:20px 0 0;background:none;margin:20px 0 0}
+.rm-reader .lab-review .lab-heading {justify-content:flex-start;gap:8px 12px}
+.rm-reader .reader-related>div {display:flex;flex-wrap:wrap;gap:5px 16px}
+.rm-reader .reader-related a {text-decoration:none}
+.rm-reader .reader-related a:hover {text-decoration:underline}
+.rm-reader .reader-answer-options {margin:0 0 18px}
+.rm-reader .reader-answer-options>div {display:flex;gap:8px;flex-wrap:wrap;margin:9px 0 4px}
+.rm-reader .reader-answer-options small {font-size:13px;color:var(--sub)}
+@media(max-width:640px) {
+ .rm-reader .reader-case-intro .ctx-goal {font-size:16px}
+ .rm-reader .reader-consequence,.rm-reader .reader-case,.rm-reader .reader-scope,
+ .rm-reader .reader-related,.rm-reader .reader-comparison {margin:19px 0}
+ .rm-reader .reader-answer-options>div {display:grid;grid-template-columns:1fr}
+ .rm-reader .reader-answer-options .lab-btn {justify-content:flex-start;text-align:left}
+}
+.rm-reader .ctx-title .reader-detail-meta {font-size:13px;color:var(--sub);margin:0 0 16px}

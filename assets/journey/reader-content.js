@@ -93,16 +93,17 @@ function readerRisk(t){
     ${readerLink('review/'+index,risk?'Review this risk':'Review this decision','plain')}
   </section>`
 }
-function readerStory(i){
+function readerStory(i,scopeId){
   const {chapters}=data.v2.reader
   const pos=chapters.findIndex(c=>c.story===i)
   const t=chapters[pos],story=stories[i],pr=byPR.get(t.pr)
   const cases=data.v2.cases.filter(c=>c.story===i)
   const other=cases.filter((_,k)=>k!==t.primary)
-  const owners=[...new Set(t.steps.map(idx=>fileMap.get(story.steps[idx].file).pr))]
-  const scope=owners.length>1?owners.map(prReference).join(' + '):prReference(t.pr)+' / '+e(pr.short)
+  const stepIndices=t.steps.filter(idx=>!scopeId||prOf(story.steps[idx])===scopeId)
+  const owners=[...new Set(stepIndices.map(idx=>fileMap.get(story.steps[idx].file)?.pr).filter(Boolean))]
+  const scope=scopeId?prReference(scopeId)+' / '+e(wsLabel(byPR.get(scopeId))):owners.length>1?owners.map(prReference).join(' + '):prReference(t.pr)+' / '+e(pr.short)
   const heading=`${scope}${chapters.length>1?' &nbsp; · &nbsp; '+(pos+1)+' of '+chapters.length:''}`
-  const steps=t.steps.map((index,k)=>{
+  const steps=stepIndices.map((index,k)=>{
     const a=story.steps[index]
     const label=owners.length>1?`<small>${prReference(fileMap.get(a.file).pr)}</small>`:''
     return `<div class="rm-step"><div class="rm-num">${k+1}</div><div>${label}
@@ -112,13 +113,15 @@ function readerStory(i){
     <p><b>Starting point</b> &nbsp;${rich(c.before)}</p>
     <p><b>With this change</b> &nbsp;${rich(c.after)}</p></div>`).join('')
   const back=pos?'read/'+chapters[pos-1].story:'overview'
-  const next=chapters[pos+1]
+  const scopedChapters=scopeId?wsScenarios(scopeId):chapters
+  const next=scopeId?scopedChapters[scopedChapters.findIndex(c=>c.story===i)+1]:chapters[pos+1]
   const nextLabel=next?'Next · '+(stories[next.story].short||stories[next.story].title):findings.some(readerActive)?'Review findings':readerLedger()?.length?'Verification history':'Review changes'
-  const nextRoute=next?readerRoute('read/'+next.story):findings.some(readerActive)||readerLedger()?.length?readerRoute('review'):'review'
+  const nextRoute=scopeId?(next?wsURL('scenario',scopeId,next.story):wsURL('scenarios',scopeId)):next?readerRoute('read/'+next.story):findings.some(readerActive)||readerLedger()?.length?readerRoute('review'):'review'
+  const related=scopeId?wsRows(scopeId).filter(({f})=>(f.stories||[]).includes(i)&&readerItem(f).status!=='dismissed'):[]
   return `<div class="rm-reading chapters${chapters.length===1?' rm-single':''}">
-    ${chapters.length>1?readerStoryRail(i):''}
+    ${!scopeId&&chapters.length>1?readerStoryRail(i):''}
     <article class="story rm-article">
-      <div class="eyebrow">${heading}</div><h1>${e(story.title)}</h1>
+      ${scopeId?wsBackLink(wsURL('scenarios',scopeId),'Back to scenarios'):''}<div class="eyebrow">${scopeId?scope:heading}</div><h1>${e(story.title)}</h1>
       <div class="context"><p class="lead">${rich(t.context)}</p></div>
       <section class="problem intro-block"><h2>${e(t.problemTitle||'The problem')}</h2><p>${rich(t.problem)}</p></section>
       <section class="change intro-block"><h2>${e(t.changeTitle||'What changes')}</h2><p>${rich(t.change)}</p></section>
@@ -128,10 +131,10 @@ function readerStory(i){
       <section class="logic"><h2>How it works in the code</h2>
         ${t.diagram?`<div class="flowline">${t.diagram.map(x=>`<div>${e(x)}</div>`).join(readerIcon('go'))}</div>`:''}
         ${steps}</section>
-      ${readerRisk(t)}
+      ${scopeId?(related.length?wsSection('Related findings',related.map(r=>wsFindingRow(r,wsIsDecision(r.f)?'question':'title')).join('')):''):readerRisk(t)}
       ${examples?`<details class="examples"><summary>${readerIcon('down')} ${num(other.length,'more example')}</summary>${examples}</details>`:''}
-      <div class="end">${readerLink(back,'Back','plain')}
-        <a class="primary" data-reader-read="${i}" href="#${nextRoute}">${e(nextLabel)} ${readerIcon('go')}</a></div>
+      <div class="end">${scopeId?wsBackLink(wsURL('scenarios',scopeId),'Back to scenarios'):readerLink(back,'Back','plain')}
+        ${scopeId&&!next?'':'<a class="primary" data-reader-read="'+i+'" href="'+e(scopeId?nextRoute:'#'+nextRoute)+'">'+e(nextLabel)+' '+readerIcon('go')+'</a>'}</div>
     </article>
   </div>`
 }

@@ -25,3 +25,19 @@ function exampleSet(kind, cases, issueKind){
     ${extra.length?`<details class="example-more"><summary>${icon('right')}<span>${rich(prompt)}</span></summary>${extra.map(renderCase).join('')}</details>`:''}
   </div>`
 }
+
+// A concrete example can be read in sequence without requiring a two-column
+// comparison. Each authored example remains available.
+function readerSameHeading(a,b){
+ const normalize=value=>String(value||'').trim().toLowerCase().replace(/[.!?…]+$/,'').trim()
+ return !!normalize(a)&&normalize(a)===normalize(b)
+}
+function readerFindingExamples(cases,heading){
+ const rows=cases.filter(x=>x&&typeof x.input==='string')
+ if(!rows.length)return ''
+ return '<section class="ctx-case reader-case"><h2>Concrete example</h2>'+rows.map(x=>
+   '<div class="reader-case-example">'+(x.title&&!readerSameHeading(x.title,heading)?'<h3>'+rich(x.title)+'</h3>':'')+
+   '<ol><li><span class="ctx-num" aria-hidden="true">1</span><div class="ctx-action">'+rich(x.input)+'</div></li>'+
+   (x.result?'<li><span class="ctx-num" aria-hidden="true">2</span><div>'+rich(x.result)+'</div></li>':'')+
+   (x.takeaway?'<li><span class="ctx-num" aria-hidden="true">3</span><div>'+rich(x.takeaway)+'</div></li>':'')+'</ol></div>').join('')+'</section>'
+}
